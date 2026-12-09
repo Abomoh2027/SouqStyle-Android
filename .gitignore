@@ -1,0 +1,22 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.gradle/
+.idea/
+*.iml
+
+# Android signing credentials
+*.jks
+*.keystore
+keystore.properties
+
+# Local and debug artifacts
+*.log
+.DS_Store
+Thumbs.db
