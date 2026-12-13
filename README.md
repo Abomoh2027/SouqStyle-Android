@@ -1,37 +1,83 @@
 # Souq Style | سوق ستايل
 
-مستودع تجهيز حزمة Android لتطبيق **سوق ستايل**.
+## العربية
+
+مستودع تجهيز غلاف Android لتطبيق **سوق ستايل** المبني باستخدام Capacitor.
 
 - **الموقع المنشور:** https://souq-style.floot.app
 - **معرّف Android:** `com.souqstyle.marketplace`
-- **البنية الخلفية:** Supabase عبر خدمات التطبيق المنشورة.
+- **البنية الخلفية:** خدمات التطبيق المنشورة، مع قاعدة بيانات ومصادقة التطبيق الحالية.
 
-## بناء APK تلقائيًا مجانًا
+### اللغات وتحديث الواجهات
+
+التطبيق يدعم العربية والإنجليزية. يتم حفظ اللغة المختارة في `localStorage` تحت المفتاح `souq-style-language`؛ اللغة الافتراضية العربية، ويتم ضبط اتجاه الصفحة تلقائياً إلى RTL للعربية وLTR للإنجليزية.
+
+**مصدر واجهات المستخدم الفعلي هو مشروع Floot**. ملف `capacitor.config.json` يوجّه غلاف Android إلى الموقع المنشور، لذلك تظهر تحديثات واجهات Floot المنشورة عند فتح التطبيق مجدداً مع اتصال بالإنترنت، ولا تحتاج تغييرات الواجهة المنشورة وحدها إلى إعادة بناء APK.
+
+يوجد مجلد `floot-source-snapshot/` كنسخة مرجعية من ملفات المصدر التي تم تحديثها. هذه النسخة للأرشفة والمراجعة فقط؛ ليست مشروع React مستقلاً ولا تدخل في بناء APK. حافظ على Floot كمصدر الحقيقة لتجنب اختلاف نسختين من نفس الواجهة.
+
+### بناء APK تلقائيًا مجانًا
 
 تم إعداد GitHub Actions لبناء حزمة Android تجريبية (Debug APK) باستخدام Capacitor، دون استهلاك رصيد بناء Floot.
 
 1. افتح تبويب **Actions** في المستودع.
 2. اختر **Build Android APK**.
 3. اضغط **Run workflow** ثم **Run workflow** مرة أخرى.
-4. انتظر حتى تنتهي المهمة بنجاح.
-5. افتح تشغيل workflow الناجح، ثم نزّل artifact باسم **Souq-Style-Android-debug**.
+4. بعد نجاح المهمة، افتح تشغيل workflow ونزّل artifact باسم **Souq-Style-Android-debug**.
 
 رابط التشغيل: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
 
-## ملاحظات مهمة حول هذه الحزمة
+### ملاحظات مهمة حول هذه الحزمة
 
-- هذه الحزمة عبارة عن غلاف Android مبني باستخدام Capacitor يفتح الموقع المنشور داخل التطبيق؛ **ليست إعادة بناء كاملة لمصدر Floot كتطبيق Android أصلي**.
+- هذه الحزمة غلاف Android مبني باستخدام Capacitor يفتح الموقع المنشور داخل التطبيق؛ **ليست إعادة بناء كاملة لمصدر Floot كتطبيق Android أصلي**.
 - يلزم اتصال بالإنترنت للوصول إلى الموقع وخدماته.
-- ملف Debug APK مناسب للاختبار والتثبيت المباشر، وليس إصدار متجر Google Play موقّعًا بمفتاح نشر.
-- قبل اعتماد التطبيق نهائيًا، اختبر تسجيل الدخول والمنتجات والسلة والطلبات والتنقل على هاتف Android.
-- إذا تغير عنوان الموقع المنشور، يجب تحديث `server.url` في `capacitor.config.ts`.
+- ملف Debug APK مناسب للاختبار والتثبيت المباشر، وليس إصدار Google Play موقّعاً بمفتاح نشر.
+- اختبر تسجيل الدخول والمنتجات والسلة والطلبات والتنقل على هاتف Android قبل الاعتماد النهائي.
+- إذا تغير عنوان الموقع المنشور، حدّث `server.url` في `capacitor.config.json`.
 
-## التثبيت
+### التثبيت
 
-نزّل ملف `app-debug.apk` من artifact، انقله إلى الهاتف، وافتحه. قد يطلب Android السماح بالتثبيت من هذا المصدر. لا تثبّت إلا الملف الناتج من تشغيل GitHub Actions لهذا المستودع.
+نزّل `app-debug.apk` من artifact، وانقله إلى الهاتف، ثم افتحه. قد يطلب Android السماح بالتثبيت من هذا المصدر. لا تثبّت إلا الملف الناتج من تشغيل GitHub Actions لهذا المستودع.
 
-## الأمان
+### الأمان
 
 - لا ترفع ملفات `.env` أو كلمات المرور أو مفاتيح Supabase السرية.
 - لا تضمّن مفتاح Supabase `service_role` في تطبيق Android.
 - لا تضع مفاتيح توقيع النشر أو بيانات اعتماد في المستودع.
+
+---
+
+## English
+
+This repository packages the Android **Capacitor shell** for Souq Style.
+
+- **Published web app:** https://souq-style.floot.app
+- **Android application ID:** `com.souqstyle.marketplace`
+- **Backend:** the existing published app services, authentication and database.
+
+### Bilingual interface and update flow
+
+The app supports Arabic and English. The selected language is persisted in `localStorage` under `souq-style-language`. Arabic is the default; the document direction switches to RTL for Arabic and LTR for English.
+
+**Floot is the source of truth for the actual user interface.** `capacitor.config.json` points the Android shell to the published website. Once a UI change is published from Floot, the Android shell receives that change the next time it opens with an internet connection. A web UI change alone does not require rebuilding the APK.
+
+The `floot-source-snapshot/` directory is an archival reference of the changed Floot files. It is not a standalone React project and is not included in the APK build. Keep Floot as the canonical UI source to avoid maintaining two competing implementations.
+
+### Free debug APK build
+
+GitHub Actions builds a Capacitor Debug APK without using Floot's native build allowance.
+
+1. Open the repository's **Actions** tab.
+2. Select **Build Android APK**.
+3. Choose **Run workflow**.
+4. After the workflow succeeds, download the **Souq-Style-Android-debug** artifact.
+
+Workflow: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
+
+### Important limitations
+
+- This is a Capacitor Android wrapper that loads the published website. It is **not a complete native Android rewrite of the Floot source**.
+- An internet connection is required for the live UI and app services.
+- The Debug APK is for testing and sideloading; it is not a Play Store release signed with a production upload key.
+- Test sign-in, products, cart, orders and navigation on an Android phone before release.
+- If the published website URL changes, update `server.url` in `capacitor.config.json`.

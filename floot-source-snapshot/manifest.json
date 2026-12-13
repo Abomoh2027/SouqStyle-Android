@@ -1,0 +1,52 @@
+{
+  "app": "Souq Style | سوق ستايل",
+  "flootProjectId": "5d879402-35d5-49a8-bf64-e6edace81764",
+  "sourceOfTruth": "Floot",
+  "publishedUrl": "https://souq-style.floot.app",
+  "android": {
+    "appId": "com.souqstyle.marketplace",
+    "runtime": "Capacitor remote WebView",
+    "serverUrl": "https://souq-style.floot.app"
+  },
+  "locale": {
+    "supported": [
+      "ar",
+      "en"
+    ],
+    "default": "ar",
+    "storageKey": "souq-style-language",
+    "documentDirection": {
+      "ar": "rtl",
+      "en": "ltr"
+    }
+  },
+  "snapshotKind": "archival-reference-not-compiled-by-android-workflow",
+  "snapshotFiles": [
+    "helpers/useAppLanguage.tsx",
+    "pages/account.tsx",
+    "pages/account.module.css",
+    "pages/_index.tsx",
+    "pages/login.tsx",
+    "pages/workspace.tsx",
+    "pages/workspace.reports.tsx",
+    "pages/seller.tsx",
+    "pages/seller.offers.tsx",
+    "pages/seller.team.tsx",
+    "pages/seller.inventory.tsx",
+    "pages/notifications.tsx",
+    "pages/favorites.tsx",
+    "pages/offers.tsx",
+    "pages/stores.tsx",
+    "pages/store.tsx",
+    "pages/checkout.tsx",
+    "pages/orders.tsx",
+    "pages/seller-orders.tsx",
+    "pages/admin.tsx",
+    "pages/admin.customers.tsx",
+    "pages/admin.access.tsx",
+    "pages/admin.accounts.tsx",
+    "pages/admin.management.tsx",
+    "pages/admin.reports.tsx",
+    "pages/admin.finance.tsx"
+  ]
+}
