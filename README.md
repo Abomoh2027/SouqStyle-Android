@@ -16,16 +16,16 @@
 
 يوجد مجلد `floot-source-snapshot/` كنسخة مرجعية من ملفات المصدر التي تم تحديثها. هذه النسخة للأرشفة والمراجعة فقط؛ ليست مشروع React مستقلاً ولا تدخل في بناء APK. حافظ على Floot كمصدر الحقيقة لتجنب اختلاف نسختين من نفس الواجهة.
 
-### بناء APK تلقائيًا مجانًا
+### تنزيل التطبيق وبناء APK مجانًا
 
-تم إعداد GitHub Actions لبناء حزمة Android تجريبية (Debug APK) باستخدام Capacitor، دون استهلاك رصيد بناء Floot.
+**رابط التنزيل المباشر لآخر إصدار ناجح (APK):**
+https://github.com/Abomoh2027/SouqStyle-Android/releases/latest/download/Souq-Style-Android.apk
 
-1. افتح تبويب **Actions** في المستودع.
-2. اختر **Build Android APK**.
-3. اضغط **Run workflow** ثم **Run workflow** مرة أخرى.
-4. بعد نجاح المهمة، افتح تشغيل workflow ونزّل artifact باسم **Souq-Style-Android-debug**.
+صفحة الإصدارات: https://github.com/Abomoh2027/SouqStyle-Android/releases
 
-رابط التشغيل: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
+يُنشئ GitHub Actions الحزمة تلقائيًا عند تحديث إعدادات Android أو عند تشغيل البناء يدويًا. بعد نجاح كل بناء، تُنشر الحزمة في صفحة الإصدارات برابط ثابت لا يعتمد على مدة صلاحية Artifacts.
+
+رابط تشغيل البناء وسجل نتائجه: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
 
 ### ملاحظات مهمة حول هذه الحزمة
 
@@ -63,16 +63,16 @@ The app supports Arabic and English. The selected language is persisted in `loca
 
 The `floot-source-snapshot/` directory is an archival reference of the changed Floot files. It is not a standalone React project and is not included in the APK build. Keep Floot as the canonical UI source to avoid maintaining two competing implementations.
 
-### Free debug APK build
+### Download the Android app for free
 
-GitHub Actions builds a Capacitor Debug APK without using Floot's native build allowance.
+**Direct download of the latest successful APK:**
+https://github.com/Abomoh2027/SouqStyle-Android/releases/latest/download/Souq-Style-Android.apk
 
-1. Open the repository's **Actions** tab.
-2. Select **Build Android APK**.
-3. Choose **Run workflow**.
-4. After the workflow succeeds, download the **Souq-Style-Android-debug** artifact.
+Releases page: https://github.com/Abomoh2027/SouqStyle-Android/releases
 
-Workflow: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
+GitHub Actions builds the Capacitor Debug APK automatically after Android shell/workflow changes or when manually started. Each successful build is attached to a GitHub Release, giving the APK a stable download link instead of a 30-day artifact link.
+
+Build history: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
 
 ### Important limitations
 
