@@ -13,7 +13,7 @@ type Account = {
   id: number; email: string; displayName: string; legacyRole: string; createdAt: Date | null;
   accessStatus: "active" | "suspended"; accessRole: string; accessReason: string | null;
   grants: Array<{ roleKey: string; status: string }>;
-  stores: Array<{ id: string; nameAr: string; status: string }>;
+  stores: Array<{ id: string; nameAr: string; nameEn?: string | null; status: string }>;
   storeMemberships: Array<{ storeId: string; roleKey: string; status: string }>;
 };
 
@@ -71,6 +71,7 @@ function AccountsContent() {
     (account.accessRole !== "system_admin" || actorCanManageSystemAdmins);
   const roleLabel = (key: string) => roleLabels[key]?.[en ? 1 : 0] || key;
   const grantState = (value: string) => value === "active" ? (en ? "Active" : "فعال") : value === "suspended" ? (en ? "Suspended" : "موقوف") : (en ? "Revoked" : "مسحوب");
+  const storeStatus = (value: string) => value === "active" ? (en ? "Active" : "نشط") : value === "pending" ? (en ? "Pending approval" : "بانتظار الاعتماد") : value === "suspended" ? (en ? "Suspended" : "موقوف") : value;
   const number = (value: number) => value.toLocaleString(en ? "en-US" : "ar-YE");
 
   return <main className={styles.page} dir={en ? "ltr" : "rtl"}>
@@ -99,12 +100,12 @@ function AccountsContent() {
         </div>
         <div className={styles.accountMeta}>
           <span><b>{en ? "Effective role" : "الدور الظاهر"}</b>{roleLabel(account.accessRole)}</span>
-          <span><b>{en ? "Compatible base role" : "الدور الأساسي المتوافق"}</b>{account.legacyRole}</span>
+          <span><b>{en ? "Compatible base role" : "الدور الأساسي المتوافق"}</b>{roleLabel(account.legacyRole)}</span>
           <span><b>{en ? "Owned stores" : "المتاجر المملوكة"}</b>{account.stores.length}</span>
           <span><b>{en ? "Team memberships" : "عضويات الفرق"}</b>{account.storeMemberships.length}</span>
         </div>
         {!!account.grants.length && <div className={styles.tags}>{account.grants.map((grant) => <span key={grant.roleKey}>{roleLabel(grant.roleKey)} · {grantState(grant.status)}</span>)}</div>}
-        {!!account.stores.length && <div className={styles.stores}><b><Store size={13}/> {en ? "Stores" : "المتاجر"}</b>{account.stores.map((store) => <span key={store.id}>{en ? store.id : store.nameAr} · {store.status}</span>)}</div>}
+        {!!account.stores.length && <div className={styles.stores}><b><Store size={13}/> {en ? "Stores" : "المتاجر"}</b>{account.stores.map((store) => <span key={store.id}>{en ? (store.nameEn || store.nameAr || store.id) : (store.nameAr || store.nameEn || store.id)} · {storeStatus(store.status)}</span>)}</div>}
         {!!account.storeMemberships.length && <div className={styles.stores}><b><Users size={13}/> {en ? "Team memberships" : "عضويات الفرق"}</b>{account.storeMemberships.map((member, index) => <span key={member.storeId + index}>{roleLabel(member.roleKey)} · {grantState(member.status)}</span>)}</div>}
         {account.accessReason && <p className={styles.reasonLine}>{en ? "Last recorded reason: " : "آخر سبب مسجل: "}{account.accessReason}</p>}
         <div className={styles.actions}>
