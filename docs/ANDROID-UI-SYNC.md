@@ -18,10 +18,12 @@
 ## Updated UI areas
 The snapshot includes the latest Floot source files for:
 - Shared locale preference and the account hub.
+- Shared sign-in, registration, password-reset request and password-recovery forms.
 - Storefront, sign-in, buyer orders and checkout.
 - Workspace, notifications, saved products, offers and store pages.
 - Seller offers, staff permissions and inventory.
 - Admin account controls, store/product moderation, customer access, privileged roles, finance and reports.
+- The password recovery page and shared authentication components are archived under `floot-source-snapshot/`.
 
 ## How updates reach Android
 1. Edit and verify UI source in Floot.
