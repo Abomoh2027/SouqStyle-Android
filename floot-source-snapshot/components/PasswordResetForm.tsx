@@ -52,7 +52,9 @@ export const PasswordResetForm: React.FC<PasswordResetFormProps> = ({
         className={`${styles.form} ${className || ""}`}>
         <p className={styles.intro}>
           {sentTo
-            ? `If an account exists for ${sentTo}, a secure password reset link has been sent. Open the email and follow its link to create a new password.`
+            ? (en
+              ? `If an account exists for ${sentTo}, a secure password reset link has been sent. Open the email and follow its link to create a new password.`
+              : `إذا كان الحساب المرتبط بالبريد ${sentTo} موجودًا، فسيصلك رابط آمن لإعادة تعيين كلمة المرور. افتح الرسالة واتبع الرابط لإنشاء كلمة مرور جديدة.`)
             : (en ? "Enter your account email and we will send you a secure password reset link." : "أدخل بريد حسابك وسنرسل إليك رابطًا آمنًا لإعادة تعيين كلمة المرور.")}
         </p>
         {error && <div className={styles.errorMessage}>{error}</div>}
