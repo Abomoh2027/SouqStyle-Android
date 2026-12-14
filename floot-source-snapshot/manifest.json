@@ -47,6 +47,10 @@
     "pages/admin.accounts.tsx",
     "pages/admin.management.tsx",
     "pages/admin.reports.tsx",
-    "pages/admin.finance.tsx"
+    "pages/admin.finance.tsx",
+    "pages/reset-password.tsx",
+    "components/PasswordLoginForm.tsx",
+    "components/PasswordRegisterForm.tsx",
+    "components/PasswordResetForm.tsx"
   ]
 }
