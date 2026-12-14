@@ -12,7 +12,7 @@ on:
       - '.github/workflows/android-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -47,10 +47,35 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Prepare APK for release
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Souq-Style-Android.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Souq-Style-Android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: Souq-Style-Android.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish permanent GitHub download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: souq-style-android-build-${{ github.run_number }}
+          name: Souq Style Android APK (Debug) — Build #${{ github.run_number }}
+          body: |
+            حزمة APK للتثبيت والاختبار المباشر على أجهزة Android.
+
+            - اسم الملف: Souq-Style-Android.apk
+            - التطبيق يفتح الواجهة المنشورة: https://souq-style.floot.app
+            - يلزم اتصال بالإنترنت.
+            - هذه نسخة Debug للاختبار وليست إصدار متجر Google Play موقّعًا بمفتاح نشر.
+
+            ملاحظة: عند التحديث من إصدار سابق مبني بمفتاح مختلف، احذف الإصدار السابق من الهاتف أولًا ثم ثبّت هذه الحزمة. بيانات الحسابات والطلبات محفوظة في الخدمات الخلفية، لكن إعدادات الهاتف المحلية قد تُمسح.
+          files: Souq-Style-Android.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
