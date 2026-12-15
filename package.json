@@ -1,8 +1,8 @@
 {
-  "name": "souq-style-android-shell",
-  "version": "1.0.0",
+  "name": "souq-style-android",
+  "version": "1.1.0",
   "private": true,
-  "description": "Android WebView shell for the published Souq Style marketplace",
+  "description": "Standalone local Capacitor Android storefront connected directly to the existing Supabase Edge Function",
   "scripts": {
     "android:add": "cap add android",
     "android:sync": "cap sync android"
