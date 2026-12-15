@@ -6,7 +6,7 @@
 - PostgreSQL major version: 17
 - Edge Function: `anqah-api` — deployed version 23 at snapshot time
 - Public schema inventory: 48 tables; RLS enabled on all 48 tables at snapshot time
-- Applied migration history: 72 records at snapshot time
+- Applied migration history: 74 records at snapshot time
 
 ## Repository contents
 
@@ -52,3 +52,9 @@ The SQL files are documentation/reconstruction sources, not a ready-to-run migra
 ## Latest mirrored database migration (2026-12-16)
 
 - `migrations/20261215212328_use_store_city_for_featured_stores.sql`: the featured-stores RPC now returns the city stored on the merchant workspace, instead of reading the city from the store owner's personal address record. It preserves the RPC result shape and its existing execution grants.
+
+
+## Additional database migrations (2026-12-15/16)
+
+- `migrations/20261215220328_index_stock_alerts_foreign_keys.sql`: adds indexes for `stock_alerts.product_id` and `stock_alerts.variant_id`; both foreign keys now have leading-column index coverage.
+- The live migration catalog also records `20261215215735_harden_public_catalog_rpc_and_postgres_function_defaults_v1`. Its SQL body was not returned by the Supabase migration-list interface and no matching source file was found in this repository during this snapshot. The applied migration is recorded in the manifest; its exact body should be recovered from the authoring environment before attempting a full replay/restore.
