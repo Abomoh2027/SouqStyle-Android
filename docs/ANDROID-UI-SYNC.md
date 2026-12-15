@@ -5,7 +5,7 @@
 - App name: `سوق ستايل`
 - UI delivery: local Capacitor assets bundled from `www/`; there is no remote `server.url` and the UI does not load the Floot website.
 - Existing backend: `https://cceszlvajepbwfqfzphj.supabase.co/functions/v1/anqah-api`
-- Current backend: Edge Function `anqah-api` version 33 (ACTIVE).
+- Current backend: Edge Function `anqah-api` version 34 (ACTIVE).
 - Session transport: opaque session token in `x-anqah-token`, persisted locally on the device.
 - Database: the existing live Supabase project `cceszlvajepbwfqfzphj`; no replacement database is created.
 
