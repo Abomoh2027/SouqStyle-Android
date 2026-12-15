@@ -3,6 +3,7 @@
   "use strict";
 
   const API_BASE = "https://cceszlvajepbwfqfzphj.supabase.co/functions/v1/anqah-api";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3msNnZ2DL8QA73ckYZnQnQ_zggoKLzX";
   const TOKEN_KEY = "souq-style-app-session";
   const LANG_KEY = "souq-style-language";
   const GUEST_CART_KEY = "souq-style-guest-cart";
@@ -115,6 +116,7 @@
 
   async function api(path, options = {}) {
     const headers = { ...(options.headers || {}) };
+    headers.apikey = SUPABASE_PUBLISHABLE_KEY;
     if (state.token) headers["x-anqah-token"] = state.token;
     if (options.body !== undefined && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
     const response = await fetch(`${API_BASE}${path}`, {

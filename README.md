@@ -97,3 +97,6 @@ The APK contains local `index.html`, `app.js`, and `styles.css` assets, and its 
 GitHub Actions reported that `ANDROID_DEBUG_KEYSTORE_BASE64` is not configured. Installing over an earlier APK signed with a different debug key may require uninstalling the old APK once. Local app data and the saved session may be cleared; server-side accounts, products and orders remain in Supabase. Configure the stable signing secret using `scripts/Prepare-SouqStyleDebugSigning.ps1` and GitHub Actions Secrets to avoid future signature mismatches.
 
 The current client supports the storefront, product options, guest/server cart, sign-in, checkout, orders, notifications, basic seller workspace and permission-scoped admin views. Variant inventory management and the full seller finance/inventory console still need additional work. Real-device installation and end-to-end testing are still required before production use.
+
+
+**API gateway headers:** the local Android client uses the project's public publishable key in `apikey` and keeps the opaque app session in `x-anqah-token`. No service-role or database credential is embedded.

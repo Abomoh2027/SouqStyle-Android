@@ -22,7 +22,8 @@
 ## Security and data boundaries
 - No Supabase service-role key, database connection string or privileged secret is included in the Android bundle.
 - The client calls the existing Edge Function; it does not read private database tables directly.
-- The custom session token is sent only in the HTTPS `x-anqah-token` header.
+- The Supabase public publishable key is sent in the `apikey` header to identify the project at the gateway.
+- The opaque app session is sent separately in the HTTPS `x-anqah-token` header; it is not a Supabase JWT and is not placed in `Authorization`.
 - Route authorization, workspace isolation and permission checks on the server remain authoritative. Hiding a client button is not a security control.
 - The Edge Function gateway setting `verify_jwt = false` is intentional for the existing custom-session API contract. Do not change it without migrating and testing all clients.
 - Product imagery is served from the URLs already stored for product records; a network connection is needed for live data and remote images.
