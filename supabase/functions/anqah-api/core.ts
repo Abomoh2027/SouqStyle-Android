@@ -553,14 +553,33 @@ export async function enrichProducts(rows: any[]) {
   if (!rows.length) return [];
   const storeIds = [...new Set(rows.map((r) => r.storeId).filter(Boolean))] as string[];
   const catIds = [...new Set(rows.map((r) => r.categoryId).filter(Boolean))] as string[];
+  const productIds = [...new Set(rows.map((r) => r.id).filter(Boolean))] as string[];
   const stores = storeIds.length ? await db.select().from(s.workspaces).where(inArray(s.workspaces.id, storeIds)) : [];
   const cats = catIds.length ? await db.select().from(s.categories).where(inArray(s.categories.id, catIds)) : [];
+  const variants = productIds.length
+    ? await db.select().from(s.productVariants)
+        .where(and(inArray(s.productVariants.productId, productIds), eq(s.productVariants.isActive, true)))
+    : [];
   const sMap = new Map(stores.map((x) => [x.id, x]));
   const cMap = new Map(cats.map((x) => [x.id, x]));
+  const vMap = new Map<string, any[]>();
+  for (const variant of variants) {
+    const list = vMap.get(variant.productId) || [];
+    list.push({
+      id: variant.id,
+      sizeLabel: variant.sizeLabel || "",
+      colorLabel: variant.colorLabel || "",
+      colorHex: variant.colorHex || "",
+      imageUrl: variant.imageUrl || "",
+      stockQuantity: Number(variant.stockQuantity || 0),
+    });
+    vMap.set(variant.productId, list);
+  }
   return rows.map((r) => {
     const cat = cMap.get(r.categoryId);
     const p: any = mapProduct(r, sMap.get(r.storeId), cat?.slug);
     p.categoryName = cat?.nameAr || "";
+    p.variants = vMap.get(r.id) || [];
     return p;
   });
 }
