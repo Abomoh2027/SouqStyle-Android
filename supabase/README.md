@@ -49,7 +49,7 @@ The live Supabase database and deployed Edge Function are the backend source of 
 
 The repository includes:
 
-- `database-schema-catalog.json`: catalog of 50 public relations (48 base tables and 2 views), 461 base-table columns, 285 constraints, 194 indexes, 96 RLS policies, 59 triggers, 215 public/private routines and 2 views.
+- `database-schema-catalog.json`: catalog of 50 public relations (48 base tables and 2 views), 461 base-table columns, 280 constraints, 194 indexes, 96 RLS policies, 59 triggers, 215 public/private routines and 2 views.
 - `snapshots/public-tables-schema.sql`: public table, column, sequence, constraint and index DDL snapshot.
 - `snapshots/public-security-views-triggers.sql`: RLS enablement, policy, view and trigger DDL snapshot.
 - `routines/database-routines-001-100.sql`, `101-200.sql`, and `201-215.sql`: source text for all 215 functions read from the live PostgreSQL catalog.
