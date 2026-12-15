@@ -81,3 +81,16 @@ Build history: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows
 - The Debug APK is for testing and sideloading; it is not a Play Store release signed with a production upload key.
 - Test sign-in, products, cart, orders and navigation on an Android phone before release.
 - If the published website URL changes, update `server.url` in `capacitor.config.json`.
+
+
+## مزامنة قاعدة البيانات الخلفية — Supabase
+
+تمت إضافة نسخة كود Edge Function المنشورة `anqah-api` (الإصدار 23 وقت المزامنة)، والأنواع المولّدة من قاعدة البيانات، وملفات التعريف والترحيلات المسجلة ضمن [مجلد supabase](supabase/README.md). قاعدة البيانات الحية موجودة في المشروع `cceszlvajepbwfqfzphj` ولا يجري إعادة إنشائها أو استبدال بياناتها عبر هذا المستودع.
+
+ملاحظة: سجل الترحيلات المرفق هو فهرس بالأسماء والإصدارات المطبقة، وليس ملفات SQL قابلة لإعادة إنشاء قاعدة فارغة. كما أن مجلد `floot-source-snapshot/` ما زال أرشيفًا جزئيًا؛ لم تتم مزامنة كامل مصدر Floot حتى الآن.
+
+## Supabase backend source
+
+The repository mirrors the deployed `anqah-api` Edge Function (version 23 at sync time), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
+
+The migration manifest is a catalog, not a set of executable SQL migrations or a full restore backup. The `floot-source-snapshot/` directory remains a partial archive; the complete Floot source has not yet been exported.
