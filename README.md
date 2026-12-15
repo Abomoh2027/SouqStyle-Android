@@ -1,147 +1,99 @@
 # Souq Style | سوق ستايل
 
-## الحالة الحالية — حزمة Android عبر Capacitor
+## الحالة الحالية — Android بواجهة محلية مستقلة
 
-**تحديث 16 ديسمبر 2026:** إصدار Android الحالي هو غلاف Capacitor يفتح الواجهة المنشورة داخل WebView، وليس بعد تطبيقًا محليًا أصليًا مكتملًا أو يعمل دون اتصال.
+**آخر تحديث: 16 ديسمبر 2026**
+
+تم تجهيز نسخة Android بواجهة محلية مضمّنة داخل APK عبر Capacitor. لم يعد التطبيق يوجّه إلى موقع Floot؛ ملفات الواجهة موجودة داخل المستودع في `www/index.html` و`www/styles.css` و`www/app.js`.
 
 - معرّف Android: `com.souqstyle.marketplace`
-- عنوان الواجهة التي يفتحها التطبيق: https://souq-style.floot.app
-- إعداد `capacitor.config.json` يتضمن `server.url` إلى الموقع المنشور.
-- مجلد `www/` يحتوي حاليًا على صفحة تحويل بسيطة إلى الموقع؛ لا يحتوي على ملفات واجهة محلية مكتملة مثل `app.js` و`styles.css`.
-- الخلفية: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`، وواجهة API النشطة `anqah-api` بالإصدار 34.
-- إنشاء APK مجاني عبر GitHub Actions، مع حفظ الحسابات والطلبات والمنتجات والعمولات في قاعدة البيانات الحالية دون نقلها أو حذفها.
+- ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
+- الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
+- واجهة API النشطة: `anqah-api` الإصدار 34.
+- الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
+- الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
 
-**حدود النسخة الحالية:** يلزم اتصال بالإنترنت، وأي تحويل إلى واجهة Android محلية مستقلة يجب أن يكتمل ويُختبر قبل إزالة `server.url`. لا تعتمد على وصف «تطبيق محلي مستقل» حتى تُدمج ملفات الواجهة الفعلية وتنجح اختبارات البناء والتثبيت والتشغيل على جهاز Android.
+## تنزيل Android
 
-# Souq Style | سوق ستايل
+**أحدث إصدار مستقل — Build 8:**
 
-## العربية
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-8/Souq-Style-Android.apk
 
-مستودع تجهيز غلاف Android لتطبيق **سوق ستايل** المبني باستخدام Capacitor.
+صفحة الإصدارات:
+https://github.com/Abomoh2027/SouqStyle-Android/releases
 
-- **الموقع المنشور:** https://souq-style.floot.app
-- **معرّف Android:** `com.souqstyle.marketplace`
-- **البنية الخلفية:** خدمات التطبيق المنشورة، مع قاعدة بيانات ومصادقة التطبيق الحالية.
+سجل البناء الناجح:
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49672236143
 
-### اللغات وتحديث الواجهات
+تم بناء APK بنجاح وجرى التحقق من وجود ملفات الواجهة الثلاثة داخله، ومن أن إعداد Capacitor المضمّن لا يحتوي على رابط موقع Floot. حجم APK حوالي 4.08 MB. هذه نسخة Debug للتثبيت المباشر وليست إصدار Google Play production.
 
-التطبيق يدعم العربية والإنجليزية. يتم حفظ اللغة المختارة في `localStorage` تحت المفتاح `souq-style-language`؛ اللغة الافتراضية العربية، ويتم ضبط اتجاه الصفحة تلقائياً إلى RTL للعربية وLTR للإنجليزية.
+## التثبيت ومشكلة توقيع التحديث
 
-**مصدر واجهات المستخدم الفعلي هو مشروع Floot**. ملف `capacitor.config.json` يوجّه غلاف Android إلى الموقع المنشور، لذلك تظهر تحديثات واجهات Floot المنشورة عند فتح التطبيق مجدداً مع اتصال بالإنترنت، ولا تحتاج تغييرات الواجهة المنشورة وحدها إلى إعادة بناء APK.
+سجل Build 8 يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 8 فوق نسخة سابقة موقعة بمفتاح مختلف.
 
-يوجد مجلد `floot-source-snapshot/` كنسخة مرجعية من ملفات المصدر التي تم تحديثها. هذه النسخة للأرشفة والمراجعة فقط؛ ليست مشروع React مستقلاً ولا تدخل في بناء APK. حافظ على Floot كمصدر الحقيقة لتجنب اختلاف نسختين من نفس الواجهة.
+عند الانتقال من Build 7 إلى Build 8، قد يلزم إزالة النسخة القديمة من الهاتف أولاً ثم تثبيت Build 8. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
 
-### تنزيل التطبيق وبناء APK مجانًا
+لمنع تكرار ذلك في إصدارات APK القادمة، جهّز مفتاح Debug ثابتاً مرة واحدة على Windows:
 
-**رابط التنزيل المباشر لآخر إصدار ناجح (APK):**
-https://github.com/Abomoh2027/SouqStyle-Android/releases/latest/download/Souq-Style-Android.apk
-
-صفحة الإصدارات: https://github.com/Abomoh2027/SouqStyle-Android/releases
-
-يُنشئ GitHub Actions الحزمة تلقائيًا عند تحديث إعدادات Android أو عند تشغيل البناء يدويًا. بعد نجاح كل بناء، تُنشر الحزمة في صفحة الإصدارات برابط ثابت لا يعتمد على مدة صلاحية Artifacts.
-
-رابط تشغيل البناء وسجل نتائجه: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
-
-### تثبيت مفتاح توقيع Debug ثابت (لتفادي خطأ تحديث APK)
-
-قد تستخدم خوادم GitHub المؤقتة مفتاح Debug مختلفًا بين عمليتي بناء؛ عندها يرفض Android تثبيت التحديث فوق النسخة الأقدم. أضف مفتاحًا ثابتًا مرة واحدة إلى أسرار المستودع (GitHub Actions Secrets) لتجنب ذلك:
-
-1. نزّل المستودع إلى جهاز Windows (أو نزّل الملف `scripts/Prepare-SouqStyleDebugSigning.ps1`).
-2. افتح PowerShell في مجلد المستودع وشغّل:
+1. افتح PowerShell داخل نسخة المستودع.
+2. شغّل:
    `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`
-   `.\scripts\Prepare-SouqStyleDebugSigning.ps1`
-   ينشئ السكربت المفتاح مرة واحدة أو يعيد استخدام المفتاح المحلي الموجود، ويتحقق منه ثم ينسخ قيمة Base64 إلى الحافظة دون عرضها.
-3. افتح [أسرار GitHub Actions للمستودع](https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new)، وأنشئ سرًا بالاسم `ANDROID_DEBUG_KEYSTORE_BASE64`، ثم ألصق القيمة من الحافظة.
-4. بعد حفظ السر، شغّل سير العمل يدويًا من تبويب Actions.
+   `.`\scripts\Prepare-SouqStyleDebugSigning.ps1`
+3. افتح إعدادات أسرار GitHub Actions:
+   https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new
+4. أنشئ Secret باسم `ANDROID_DEBUG_KEYSTORE_BASE64` والصق القيمة التي نسخها السكربت إلى الحافظة.
+5. شغّل سير العمل يدوياً من تبويب Actions.
 
-لا ترسل المفتاح أو قيمة Base64 في المحادثة، ولا ترفع ملف keystore إلى GitHub. عند الانتقال لأول مرة إلى المفتاح الثابت الجديد، قد تحتاج إلى حذف APK الحالي وتثبيت النسخة الجديدة مرة واحدة. بعد ذلك يستخدم البناء المفتاح نفسه للتحديثات اللاحقة. هذا مفتاح Debug للاختبار فقط وليس مفتاح نشر Google Play.
+لا ترسل ملف keystore أو قيمة Base64 في المحادثة ولا ترفع المفتاح إلى GitHub. احتفظ بنسخة احتياطية آمنة منه. عند الانتقال إلى المفتاح الثابت لأول مرة قد تحتاج إلى إزالة النسخة المثبتة الحالية مرة واحدة.
 
-### ملاحظات مهمة حول هذه الحزمة
+## الوظائف المضمّنة حالياً
 
-- هذه الحزمة غلاف Android مبني باستخدام Capacitor يفتح الموقع المنشور داخل التطبيق؛ **ليست إعادة بناء كاملة لمصدر Floot كتطبيق Android أصلي**.
-- يلزم اتصال بالإنترنت للوصول إلى الموقع وخدماته.
-- ملف Debug APK مناسب للاختبار والتثبيت المباشر، وليس إصدار Google Play موقّعاً بمفتاح نشر.
-- اختبر تسجيل الدخول والمنتجات والسلة والطلبات والتنقل على هاتف Android قبل الاعتماد النهائي.
-- إذا تغير عنوان الموقع المنشور، حدّث `server.url` في `capacitor.config.json`.
+- واجهة متجر عربية متجاوبة مع اختيار العربية والإنجليزية.
+- عرض المنتجات والمتاجر والتصنيفات والعروض والبحث وتفاصيل المنتج.
+- اختيار المقاسات والألوان والمتغيرات ذات المخزون المستقل.
+- المفضلة وسلة ضيف محلية، مع دمجها في السلة الخادمية بعد تسجيل الدخول.
+- تسجيل الدخول وإنشاء حساب.
+- إتمام الطلب بالدفع عند الاستلام، وإنشاء طلب منفصل لكل متجر بحسب قواعد الخادم.
+- طلب فتح متجر ومراجعة طلبات الحسابات والمتاجر.
+- مساحة تاجر أساسية لعرض المنتجات وإدارة حالات الطلبات.
+- لوحة إدارة محدودة بالمنح المسموحة للحساب الحالي.
 
-### التثبيت
+## الحدود المعروفة قبل الاعتماد الإنتاجي
 
-نزّل `app-debug.apk` من artifact، وانقله إلى الهاتف، ثم افتحه. قد يطلب Android السماح بالتثبيت من هذا المصدر. لا تثبّت إلا الملف الناتج من تشغيل GitHub Actions لهذا المستودع.
+- التطبيق مستقل عن موقع Floot من ناحية الواجهة، لكنه ليس إعادة كتابة Native بلغة Kotlin.
+- يلزم الإنترنت لجلب بيانات Supabase والصور البعيدة وإتمام تسجيل الدخول والشراء.
+- إنشاء المنتج من شاشة التاجر الحالية يحفظ بيانات المنتج الأساسية والمقاسات/الألوان النصية؛ إدارة مخزون كل متغير وإنشاء/تعديل المتغيرات من لوحة التاجر تحتاج إلى استكمال منفصل.
+- مساحة التاجر ولوحة الإدارة الحاليتان ليستا بعد بديلاً كاملاً لكل أدوات المخزون والمالية والتقارير المتقدمة.
+- لم أتمكن من اختبار التثبيت وتشغيل التطبيق على هاتف Android فعلي من هذه الجلسة. اختبر تسجيل الدخول، عرض المنتجات، اختيار المتغير، السلة، الطلبات وأدوار الحسابات على الهاتف قبل استخدام النسخة في التشغيل الفعلي.
 
-### الأمان
+## أمان الخلفية
 
-- لا ترفع ملفات `.env` أو كلمات المرور أو مفاتيح Supabase السرية.
-- لا تضمّن مفتاح Supabase `service_role` في تطبيق Android.
-- لا تضع مفاتيح توقيع النشر أو بيانات اعتماد في المستودع.
+- لا يتضمن APK مفتاح `service_role` ولا كلمة مرور قاعدة البيانات ولا اتصال PostgreSQL مباشراً.
+- التطبيق يتصل بواجهة Supabase Edge Function فقط.
+- `verify_jwt = false` إعداد مقصود للبوابة لأن API تستخدم جلسات التطبيق المخصصة. التحقق والصلاحيات والعزل تتم داخل الخادم؛ لا تغيّر هذا الإعداد من دون تحديث واختبار جميع العملاء.
+
+## Source of truth
+
+- واجهة Android المحلية: مجلد `www/` في هذا المستودع.
+- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 34.
+- قاعدة البيانات: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`.
+- مجلد `floot-source-snapshot/` نسخة أرشيفية لبعض ملفات Floot السابقة، وليس مصدر الواجهة الذي يبنيه APK الحالي.
+- سجل `supabase/migrations/applied-migrations.json` قائمة بالإصدارات وأسماء الترحيلات المطبقة فقط، وليس نسخة SQL كاملة أو نسخة احتياطية قابلة للاستعادة.
 
 ---
 
 ## English
 
-This repository packages the Android **Capacitor shell** for Souq Style.
+The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v34 through the custom HTTPS `x-anqah-token` session contract.
 
-- **Published web app:** https://souq-style.floot.app
-- **Android application ID:** `com.souqstyle.marketplace`
-- **Backend:** the existing published app services, authentication and database.
+**Standalone APK — Build 8:**
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-8/Souq-Style-Android.apk
 
-### Bilingual interface and update flow
+**Successful GitHub Actions run:**
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49672236143
 
-The app supports Arabic and English. The selected language is persisted in `localStorage` under `souq-style-language`. Arabic is the default; the document direction switches to RTL for Arabic and LTR for English.
+The APK contains local `index.html`, `app.js`, and `styles.css` assets, and its bundled Capacitor configuration has no remote `server.url`. It still needs an internet connection for live Supabase data and remote product images. This is a Capacitor Debug APK, not a production Play Store signing build.
 
-**Floot is the source of truth for the actual user interface.** `capacitor.config.json` points the Android shell to the published website. Once a UI change is published from Floot, the Android shell receives that change the next time it opens with an internet connection. A web UI change alone does not require rebuilding the APK.
+GitHub Actions reported that `ANDROID_DEBUG_KEYSTORE_BASE64` is not configured. Installing over an earlier APK signed with a different debug key may require uninstalling the old APK once. Local app data and the saved session may be cleared; server-side accounts, products and orders remain in Supabase. Configure the stable signing secret using `scripts/Prepare-SouqStyleDebugSigning.ps1` and GitHub Actions Secrets to avoid future signature mismatches.
 
-The `floot-source-snapshot/` directory is an archival reference of the changed Floot files. It is not a standalone React project and is not included in the APK build. Keep Floot as the canonical UI source to avoid maintaining two competing implementations.
-
-### Download the Android app for free
-
-**Direct download of the latest successful APK:**
-https://github.com/Abomoh2027/SouqStyle-Android/releases/latest/download/Souq-Style-Android.apk
-
-Releases page: https://github.com/Abomoh2027/SouqStyle-Android/releases
-
-GitHub Actions builds the Capacitor Debug APK automatically after Android shell/workflow changes or when manually started. Each successful build is attached to a GitHub Release, giving the APK a stable download link instead of a 30-day artifact link.
-
-Build history: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
-
-### Stable Debug signing key (prevents APK update signature errors)
-
-GitHub-hosted runners are temporary. Without a stored key, separate builds may use different Android Debug signing keys, which makes Android reject an update over the previously installed APK. Configure one stable key once:
-
-1. Download or clone this repository on your Windows PC (or download `scripts/Prepare-SouqStyleDebugSigning.ps1`).
-2. Open PowerShell in the repository folder and run:
-   `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`
-   `.\scripts\Prepare-SouqStyleDebugSigning.ps1`
-   The script creates the keystore once (or reuses the existing local key), validates it, and copies the Base64 value to the clipboard without printing it.
-3. Open [GitHub Actions repository secrets](https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new), create `ANDROID_DEBUG_KEYSTORE_BASE64`, and paste the clipboard value.
-4. After saving the secret, manually run the workflow from the repository's Actions tab.
-
-Never paste the keystore or its Base64 value into chat, and never commit the keystore file to GitHub. Switching from the currently installed APK to this new stable key may require uninstalling the old APK once. Future builds will reuse the same signing identity. This is a Debug key for sideload testing, not a Google Play production signing key.
-
-### Important limitations
-
-- This is a Capacitor Android wrapper that loads the published website. It is **not a complete native Android rewrite of the Floot source**.
-- An internet connection is required for the live UI and app services.
-- The Debug APK is for testing and sideloading; it is not a Play Store release signed with a production upload key.
-- Test sign-in, products, cart, orders and navigation on an Android phone before release.
-- If the published website URL changes, update `server.url` in `capacitor.config.json`.
-
-
-## مزامنة قاعدة البيانات الخلفية — Supabase
-
-تمت إضافة نسخة كود Edge Function المنشورة `anqah-api` (الإصدار 33 بعد المزامنة من النشر النشط بتاريخ 2026-12-16)، والأنواع المولّدة من قاعدة البيانات، وملفات التعريف والترحيلات المسجلة ضمن [مجلد supabase](supabase/README.md). قاعدة البيانات الحية موجودة في المشروع `cceszlvajepbwfqfzphj` ولا يجري إعادة إنشائها أو استبدال بياناتها عبر هذا المستودع.
-
-ملاحظة: سجل الترحيلات المرفق هو فهرس بالأسماء والإصدارات المطبقة، وليس ملفات SQL قابلة لإعادة إنشاء قاعدة فارغة. كما أن مجلد `floot-source-snapshot/` ما زال أرشيفًا جزئيًا؛ لم تتم مزامنة كامل مصدر Floot حتى الآن.
-
-## Supabase backend source
-
-The repository mirrors the deployed `anqah-api` Edge Function (version 34, synchronized from the active deployment on 2026-12-16), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
-
-The migration manifest is a catalog, not a set of executable SQL migrations or a full restore backup. The `floot-source-snapshot/` directory remains a partial archive; the complete Floot source has not yet been exported.
-
-
-### Supabase schema and routine source
-
-GitHub now includes the detailed database schema catalog, public table/security DDL snapshots, and all 215 database routine definitions under `supabase/`. These are source and reconstruction materials, not a ready-to-run restore; see [the Supabase backend notes](supabase/README.md) before using them. Production rows, Auth users, Storage objects and secrets remain in the live Supabase project.
-
-
-تحديث الخادم الحالي: `anqah-api` v34. يُجمع المخزون المعروض للمنتج من المتغيرات النشطة (المقاسات والألوان) عند وجودها، بينما يبقى التحقق النهائي والخصم على مستوى المتغير المحدد في الخادم.
+The current client supports the storefront, product options, guest/server cart, sign-in, checkout, orders, notifications, basic seller workspace and permission-scoped admin views. Variant inventory management and the full seller finance/inventory console still need additional work. Real-device installation and end-to-end testing are still required before production use.
