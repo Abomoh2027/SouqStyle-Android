@@ -6,7 +6,7 @@
 - PostgreSQL major version: 17
 - Edge Function: `anqah-api` — deployed version 23 at snapshot time
 - Public schema inventory: 48 tables; RLS enabled on all 48 tables at snapshot time
-- Applied migration history: 74 records at snapshot time
+- Applied migration history: 80 records at snapshot time
 
 ## Repository contents
 
@@ -69,3 +69,10 @@ The SQL files are documentation/reconstruction sources, not a ready-to-run migra
 
 - `tests/public_rpc_smoke_test.sql` exercises the customer-facing read-only RPC contract as the `anon` database role. It checks that direct reads of `workspaces` remain blocked while the intended storefront, store-profile, shipping-quote, category, assistant, payment-options and review RPCs remain callable.
 - The script uses a transaction and ends with `ROLLBACK`; it contains no data-changing statements. Re-run it after changing public RPC permissions or function definitions.
+
+
+## Internal-schema access hardening (2026-12-16)
+
+- `migrations/20261215224105_revoke_anon_private_schema_access_v1.sql`: revokes anonymous USAGE on the `private` schema and anonymous EXECUTE on its functions. The public campaign-click wrapper was changed to a narrowly scoped `SECURITY DEFINER` function with an empty search path and a 128-character input ceiling, so public campaign tracking remains available without granting anonymous access to internal helpers.
+- Verification: `anon` no longer has `USAGE` on `private`; `authenticated` retains the schema access and helper permissions needed by the existing `place_order` and team-permission wrappers. The read-only anonymous RPC smoke test passes all 13 checks.
+- The live migration catalog also records five concurrent migrations from 2026-12-15 22:04–22:21 UTC: `align_merchant_workspace_request_review_with_edge_api_v1`, `preserve_customer_access_when_account_requests_are_rejected_v1`, `align_workspace_metadata_rls_with_platform_domain_read_grants_v1`, `align_manageable_store_list_with_delegated_domain_views_v1`, and `close_legacy_store_reactivation_team_override_and_platform_grant_gaps_v1`. Their exact SQL files were not found in the repository during this snapshot. They are listed in the migration manifest but must be recovered from the originating change history before attempting a complete replay.
