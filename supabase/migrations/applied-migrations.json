@@ -2,7 +2,7 @@
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-16",
   "appliedCount": 82,
-  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not a complete SQL migration chain or full database backup. The SQL source for some concurrent migrations recorded after 2026-12-15 22:03 UTC was not found in this repository at snapshot time; see the Supabase README.",
+  "note": "Catalog-only list verified against the live Supabase migration list on 2026-12-16. This is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
       "version": "20261129185256",
