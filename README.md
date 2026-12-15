@@ -15,23 +15,23 @@
 
 ## تنزيل Android
 
-**أحدث إصدار مستقل — Build 8:**
+**أحدث إصدار مستقل — Build 10:**
 
-https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-8/Souq-Style-Android.apk
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-10/Souq-Style-Android.apk
 
 صفحة الإصدارات:
 https://github.com/Abomoh2027/SouqStyle-Android/releases
 
 سجل البناء الناجح:
-https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49672236143
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49673379189
 
 تم بناء APK بنجاح وجرى التحقق من وجود ملفات الواجهة الثلاثة داخله، ومن أن إعداد Capacitor المضمّن لا يحتوي على رابط موقع Floot. حجم APK حوالي 4.08 MB. هذه نسخة Debug للتثبيت المباشر وليست إصدار Google Play production.
 
 ## التثبيت ومشكلة توقيع التحديث
 
-سجل Build 8 يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 8 فوق نسخة سابقة موقعة بمفتاح مختلف.
+سجل Build 10 يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 10 فوق نسخة سابقة موقعة بمفتاح مختلف.
 
-عند الانتقال من Build 7 إلى Build 8، قد يلزم إزالة النسخة القديمة من الهاتف أولاً ثم تثبيت Build 8. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
+عند الانتقال من Build 7 إلى Build 10، قد يلزم إزالة النسخة القديمة من الهاتف أولاً ثم تثبيت Build 10. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
 
 لمنع تكرار ذلك في إصدارات APK القادمة، جهّز مفتاح Debug ثابتاً مرة واحدة على Windows:
 
@@ -86,11 +86,11 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49672236143
 
 The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v34 through the custom HTTPS `x-anqah-token` session contract.
 
-**Standalone APK — Build 8:**
-https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-8/Souq-Style-Android.apk
+**Standalone APK — Build 10:**
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-10/Souq-Style-Android.apk
 
 **Successful GitHub Actions run:**
-https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49672236143
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49673379189
 
 The APK contains local `index.html`, `app.js`, and `styles.css` assets, and its bundled Capacitor configuration has no remote `server.url`. It still needs an internet connection for live Supabase data and remote product images. This is a Capacitor Debug APK, not a production Play Store signing build.
 
@@ -100,3 +100,11 @@ The current client supports the storefront, product options, guest/server cart, 
 
 
 **API gateway headers:** the local Android client uses the project's public publishable key in `apikey` and keeps the opaque app session in `x-anqah-token`. No service-role or database credential is embedded.
+
+
+### Build 10 verification
+
+- GitHub Actions run: [Build 10](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49673379189) — succeeded.
+- Release: [souq-style-android-build-10](https://github.com/Abomoh2027/SouqStyle-Android/releases/tag/souq-style-android-build-10).
+- APK SHA-256: `100d5b6d71180b2665e836e85de674777ea63fe978237fa03aaffc4a5c291cd6`.
+- Packaged assets verified: local UI files, active Capacitor app ID, public `apikey` header and the custom session header. The APK contains no Floot host URL and no service-role key marker.
