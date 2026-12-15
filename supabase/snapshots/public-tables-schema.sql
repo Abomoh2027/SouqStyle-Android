@@ -724,7 +724,7 @@ ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_order_id_fkey" FOREIG
 ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_pkey" PRIMARY KEY (id);
 ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_product_id_fkey" FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
 ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_quantity_check" CHECK (quantity >= 1 AND quantity <= 99);
-ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_store_id_fkey" FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE SET NULL;
+ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_store_id_fkey" FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE RESTRICT;
 ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_unit_price_yer_check" CHECK (unit_price_yer >= 0);
 ALTER TABLE ONLY "order_items" ADD CONSTRAINT "order_items_variant_id_fkey" FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL;
 ALTER TABLE ONLY "order_payments" ADD CONSTRAINT "order_payments_amount_yer_check" CHECK (amount_yer > 0);
@@ -757,7 +757,7 @@ ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_payment_method_check" CHECK (pa
 ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_pkey" PRIMARY KEY (id);
 ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_shipping_yer_check" CHECK (shipping_yer IS NULL OR shipping_yer >= 0);
 ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_status_check" CHECK (status = ANY (ARRAY['awaiting_confirmation'::text, 'confirmed'::text, 'preparing'::text, 'shipped'::text, 'delivered'::text, 'cancelled'::text]));
-ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_store_id_fkey" FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE SET NULL;
+ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_store_id_fkey" FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE RESTRICT;
 ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_subtotal_yer_check" CHECK (subtotal_yer >= 0);
 ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_total_yer_check" CHECK (total_yer IS NULL OR total_yer >= 0);
 ALTER TABLE ONLY "orders" ADD CONSTRAINT "orders_tracking_number_check" CHECK (tracking_number IS NULL OR char_length(tracking_number) <= 80);
@@ -770,7 +770,7 @@ ALTER TABLE ONLY "permission_catalog" ADD CONSTRAINT "permission_catalog_pkey" P
 ALTER TABLE ONLY "platform_commissions" ADD CONSTRAINT "platform_commissions_order_id_fkey" FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL;
 ALTER TABLE ONLY "platform_commissions" ADD CONSTRAINT "platform_commissions_pkey" PRIMARY KEY (id);
 ALTER TABLE ONLY "platform_commissions" ADD CONSTRAINT "platform_commissions_status_chk" CHECK (status = ANY (ARRAY['recorded'::text, 'waived'::text, 'cancelled'::text]));
-ALTER TABLE ONLY "platform_commissions" ADD CONSTRAINT "platform_commissions_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE SET NULL;
+ALTER TABLE ONLY "platform_commissions" ADD CONSTRAINT "platform_commissions_workspace_id_fkey" FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT;
 ALTER TABLE ONLY "platform_fee_adjustments" ADD CONSTRAINT "platform_fee_adjustments_fee_id_fkey" FOREIGN KEY (fee_id) REFERENCES platform_fees(id);
 ALTER TABLE ONLY "platform_fee_adjustments" ADD CONSTRAINT "platform_fee_adjustments_fee_reversal_yer_check" CHECK (fee_reversal_yer >= 0);
 ALTER TABLE ONLY "platform_fee_adjustments" ADD CONSTRAINT "platform_fee_adjustments_pkey" PRIMARY KEY (id);
