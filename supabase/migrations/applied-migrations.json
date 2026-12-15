@@ -1,8 +1,8 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-16",
-  "appliedCount": 72,
-  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not SQL migration source and is not sufficient to restore the database. The SQL file for the latest change is included separately; older migration bodies were not supplied by the listing API.",
+  "appliedCount": 74,
+  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not SQL migration source and is not sufficient to restore the database. SQL source snapshots are included only for selected migrations documented in this folder; migration 20261215215735 is recorded here but its SQL body was not available from the migration-list API or found in the GitHub repository at snapshot time.",
   "appliedMigrations": [
     {
       "version": "20261129185256",
@@ -291,6 +291,14 @@
     {
       "version": "20261215212328",
       "name": "use_store_city_for_featured_stores"
+    },
+    {
+      "version": "20261215215735",
+      "name": "harden_public_catalog_rpc_and_postgres_function_defaults_v1"
+    },
+    {
+      "version": "20261215220328",
+      "name": "index_stock_alerts_foreign_keys"
     }
   ]
 }
