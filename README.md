@@ -38,7 +38,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49672236143
 1. افتح PowerShell داخل نسخة المستودع.
 2. شغّل:
    `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`
-   `.`\scripts\Prepare-SouqStyleDebugSigning.ps1`
+   `./scripts/Prepare-SouqStyleDebugSigning.ps1`
 3. افتح إعدادات أسرار GitHub Actions:
    https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new
 4. أنشئ Secret باسم `ANDROID_DEBUG_KEYSTORE_BASE64` والصق القيمة التي نسخها السكربت إلى الحافظة.
