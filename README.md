@@ -1,19 +1,17 @@
 # Souq Style | سوق ستايل
 
-## الوضع الحالي — تطبيق Android مستقل عن واجهة Floot
+## الحالة الحالية — حزمة Android عبر Capacitor
 
-**تحديث 16 ديسمبر 2026:** يجري تحويل تطبيق Android من غلاف WebView بعيد إلى واجهة محلية مضمّنة داخل APK بواسطة Capacitor. ملفات الواجهة المعتمدة هي `www/index.html` و`www/styles.css` و`www/app.js`. يجب أن تبقى `capacitor.config.json` بلا `server.url` حتى لا يعود التطبيق إلى تحميل موقع Floot.
+**تحديث 16 ديسمبر 2026:** إصدار Android الحالي هو غلاف Capacitor يفتح الواجهة المنشورة داخل WebView، وليس بعد تطبيقًا محليًا أصليًا مكتملًا أو يعمل دون اتصال.
 
 - معرّف Android: `com.souqstyle.marketplace`
-- الخلفية الحالية: مشروع Supabase `cceszlvajepbwfqfzphj`
-- واجهة API: `anqah-api` الإصدار 33 (ACTIVE)
-- رابط المشروع الخلفي: https://cceszlvajepbwfqfzphj.supabase.co
-- رابط المستودع: https://github.com/Abomoh2027/SouqStyle-Android
-- بناء Android المجاني: GitHub Actions، مع إصدار APK تلقائي بعد نجاح البناء.
+- عنوان الواجهة التي يفتحها التطبيق: https://souq-style.floot.app
+- إعداد `capacitor.config.json` يتضمن `server.url` إلى الموقع المنشور.
+- مجلد `www/` يحتوي حاليًا على صفحة تحويل بسيطة إلى الموقع؛ لا يحتوي على ملفات واجهة محلية مكتملة مثل `app.js` و`styles.css`.
+- الخلفية: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`، وواجهة API النشطة `anqah-api` بالإصدار 33.
+- إنشاء APK مجاني عبر GitHub Actions، مع حفظ الحسابات والطلبات والمنتجات والعمولات في قاعدة البيانات الحالية دون نقلها أو حذفها.
 
-يستخدم التطبيق الجلسات المخصصة الموجودة في الخلفية عبر ترويسة `x-anqah-token`. لا يحتوي على مفتاح Supabase service-role أو كلمة مرور قاعدة البيانات. قاعدة البيانات والطلبات والحسابات والعمولات الحالية لا تُنسخ إلى قاعدة جديدة ولا تُحذف عند تغيير واجهة Android.
-
-**تنبيه النطاق:** النسخة المستقلة الحالية تنفّذ رحلة التصفح والحساب والسلة والشراء والطلبات ومساحة التاجر والوظائف الإدارية المتاحة في API. لا تزال إدارة المخزون التفصيلية لكل متغير وإدارة المالية الكاملة بحاجة إلى واجهات إضافية واختبار جهاز فعلي؛ لا تعتبر هذه النسخة إصداراً إنتاجياً نهائياً قبل ذلك.
+**حدود النسخة الحالية:** يلزم اتصال بالإنترنت، وأي تحويل إلى واجهة Android محلية مستقلة يجب أن يكتمل ويُختبر قبل إزالة `server.url`. لا تعتمد على وصف «تطبيق محلي مستقل» حتى تُدمج ملفات الواجهة الفعلية وتنجح اختبارات البناء والتثبيت والتشغيل على جهاز Android.
 
 # Souq Style | سوق ستايل
 
@@ -130,13 +128,13 @@ Never paste the keystore or its Base64 value into chat, and never commit the key
 
 ## مزامنة قاعدة البيانات الخلفية — Supabase
 
-تمت إضافة نسخة كود Edge Function المنشورة `anqah-api` (الإصدار 32 بعد المزامنة من النشر النشط بتاريخ 2026-12-16)، والأنواع المولّدة من قاعدة البيانات، وملفات التعريف والترحيلات المسجلة ضمن [مجلد supabase](supabase/README.md). قاعدة البيانات الحية موجودة في المشروع `cceszlvajepbwfqfzphj` ولا يجري إعادة إنشائها أو استبدال بياناتها عبر هذا المستودع.
+تمت إضافة نسخة كود Edge Function المنشورة `anqah-api` (الإصدار 33 بعد المزامنة من النشر النشط بتاريخ 2026-12-16)، والأنواع المولّدة من قاعدة البيانات، وملفات التعريف والترحيلات المسجلة ضمن [مجلد supabase](supabase/README.md). قاعدة البيانات الحية موجودة في المشروع `cceszlvajepbwfqfzphj` ولا يجري إعادة إنشائها أو استبدال بياناتها عبر هذا المستودع.
 
 ملاحظة: سجل الترحيلات المرفق هو فهرس بالأسماء والإصدارات المطبقة، وليس ملفات SQL قابلة لإعادة إنشاء قاعدة فارغة. كما أن مجلد `floot-source-snapshot/` ما زال أرشيفًا جزئيًا؛ لم تتم مزامنة كامل مصدر Floot حتى الآن.
 
 ## Supabase backend source
 
-The repository mirrors the deployed `anqah-api` Edge Function (version 32, synchronized from the active deployment on 2026-12-16), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
+The repository mirrors the deployed `anqah-api` Edge Function (version 33, synchronized from the active deployment on 2026-12-16), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
 
 The migration manifest is a catalog, not a set of executable SQL migrations or a full restore backup. The `floot-source-snapshot/` directory remains a partial archive; the complete Floot source has not yet been exported.
 
