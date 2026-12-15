@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db.ts";
 import * as s from "./schema.ts";
 import {
-  json, fail, readBody, currentUser, getPermissions, hasPerm, isPlatform, audit, trialInfo, mapOrder,
+  json, fail, readBody, currentUser, getPermissions, hasPerm, audit, trialInfo, mapOrder,
   ORDER_STATUS_IDS, ORDER_LABELS,
 } from "./core.ts";
 
@@ -58,14 +58,15 @@ async function ordersGet(user: any, url: URL): Promise<Response> {
   const perms = await getPermissions(user);
 
   if (scope === "all") {
-    if (!isPlatform(user)) return fail("صلاحية إدارية فقط", 403);
+    if (!hasPerm(perms, "orders.view_all") && !hasPerm(perms, "platform.orders.manage")) return fail("تتطلب هذه القائمة صلاحية عرض كل الطلبات", 403);
     const list = await db.select().from(s.orders).orderBy(desc(s.orders.createdAt)).limit(100);
     return json({ orders: await enrichOrders(list) });
   }
 
   if (scope === "seller") {
     const wid = url.searchParams.get("workspaceId");
-    if (isPlatform(user) && wid) {
+    if (wid) {
+      if (!hasPerm(perms, "orders.view", wid)) return fail("لا تملك صلاحية عرض طلبات هذا المتجر", 403);
       const list = await db.select().from(s.orders).where(eq(s.orders.storeId, wid)).orderBy(desc(s.orders.createdAt)).limit(100);
       return json({ orders: await enrichOrders(list) });
     }
@@ -73,7 +74,7 @@ async function ordersGet(user: any, url: URL): Promise<Response> {
       ...(user.primaryWorkspaceId ? [user.primaryWorkspaceId] : []),
       ...perms.memberships.map((m: any) => m.workspaceId),
     ])] as string[];
-    const allowed = wsIds.filter((id) => hasPerm(perms, "orders.view", id) || isPlatform(user));
+    const allowed = wsIds.filter((id) => hasPerm(perms, "orders.view", id));
     if (!allowed.length) return json({ orders: [] });
     const list = await db.select().from(s.orders).where(inArray(s.orders.storeId, allowed)).orderBy(desc(s.orders.createdAt)).limit(100);
     return json({ orders: await enrichOrders(list) });
@@ -314,7 +315,7 @@ async function ordersPatch(user: any, req: Request): Promise<Response> {
   if (!existing) return fail("الطلب غير موجود", 404);
 
   const perms = await getPermissions(user);
-  const canManage = isPlatform(user) || hasPerm(perms, "orders.manage", existing.storeId || undefined);
+  const canManage = hasPerm(perms, "orders.manage", existing.storeId || undefined);
   const isOwner = existing.userId === user.id;
   if (!canManage && !isOwner) return fail("ليس لديك صلاحية تغيير حالة هذا الطلب", 403);
 
