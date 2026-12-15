@@ -34,7 +34,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/releases/latest/download/Souq-St
 1. نزّل المستودع إلى جهاز Windows (أو نزّل الملف `scripts/Prepare-SouqStyleDebugSigning.ps1`).
 2. افتح PowerShell في مجلد المستودع وشغّل:
    `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`
-   ` .\\scripts\\Prepare-SouqStyleDebugSigning.ps1`
+   `.\scripts\Prepare-SouqStyleDebugSigning.ps1`
    ينشئ السكربت المفتاح مرة واحدة أو يعيد استخدام المفتاح المحلي الموجود، ويتحقق منه ثم ينسخ قيمة Base64 إلى الحافظة دون عرضها.
 3. افتح [أسرار GitHub Actions للمستودع](https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new)، وأنشئ سرًا بالاسم `ANDROID_DEBUG_KEYSTORE_BASE64`، ثم ألصق القيمة من الحافظة.
 4. بعد حفظ السر، شغّل سير العمل يدويًا من تبويب Actions.
@@ -95,7 +95,7 @@ GitHub-hosted runners are temporary. Without a stored key, separate builds may u
 1. Download or clone this repository on your Windows PC (or download `scripts/Prepare-SouqStyleDebugSigning.ps1`).
 2. Open PowerShell in the repository folder and run:
    `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`
-   ` .\\scripts\\Prepare-SouqStyleDebugSigning.ps1`
+   `.\scripts\Prepare-SouqStyleDebugSigning.ps1`
    The script creates the keystore once (or reuses the existing local key), validates it, and copies the Base64 value to the clipboard without printing it.
 3. Open [GitHub Actions repository secrets](https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new), create `ANDROID_DEBUG_KEYSTORE_BASE64`, and paste the clipboard value.
 4. After saving the secret, manually run the workflow from the repository's Actions tab.
