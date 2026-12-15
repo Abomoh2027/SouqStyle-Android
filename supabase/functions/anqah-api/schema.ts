@@ -79,6 +79,14 @@ export const permissionCatalog = pgTable("permission_catalog", {
   isActive: boolean("is_active").notNull().default(true),
 });
 
+export const platformPermissionGrants = pgTable("platform_permission_grants", {
+  userId: uuid("user_id").notNull(),
+  permissionCode: text("permission_code").notNull(),
+  allowed: boolean("allowed").notNull().default(true),
+  grantedBy: uuid("granted_by"),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const workspaceRolePermissions = pgTable("workspace_role_permissions", {
   memberRole: text("member_role").notNull(),
   permissionCode: text("permission_code").notNull(),
