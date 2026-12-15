@@ -78,14 +78,15 @@ jobs:
           tag_name: souq-style-android-build-${{ github.run_number }}
           name: Souq Style Android APK (Debug) — Build #${{ github.run_number }}
           body: |
-            حزمة APK للتثبيت والاختبار المباشر على أجهزة Android.
+            حزمة APK بواجهة محلية مضمّنة داخل التطبيق، للتثبيت والاختبار المباشر على أجهزة Android.
 
             - اسم الملف: Souq-Style-Android.apk
-            - التطبيق يفتح الواجهة المنشورة: https://souq-style.floot.app
-            - يلزم اتصال بالإنترنت.
-            - هذه نسخة Debug للاختبار وليست إصدار متجر Google Play موقّعًا بمفتاح نشر.
+            - الواجهة مضمّنة من مجلد www/ ولا تستخدم رابط Floot بعيداً أو server.url.
+            - يتصل التطبيق بمشروع Supabase الحالي عبر واجهة anqah-api والجلسات المخصصة x-anqah-token.
+            - يلزم اتصال بالإنترنت للبيانات الحية والصور البعيدة.
+            - هذه نسخة Capacitor Debug للاختبار وليست إصدار متجر Google Play أو تطبيق Kotlin أصلياً.
 
-            تُستخدم بصمة توقيع ثابتة عند ضبط سر المستودع ANDROID_DEBUG_KEYSTORE_BASE64. قبل إعداد هذا السر لأول مرة، قد يلزم حذف النسخة المثبتة ذات التوقيع السابق مرة واحدة. بعد ذلك يفترض أن تقبل الأجهزة التحديث فوق النسخة المثبتة. بيانات الحسابات والطلبات محفوظة في الخدمات الخلفية.
+            إذا لم يُضبط سر ANDROID_DEBUG_KEYSTORE_BASE64 في GitHub Actions، فقد يختلف توقيع Debug بين عمليات البناء. قد يتطلب التحديث فوق نسخة سابقة إزالة الإصدار القديم مرة واحدة. بيانات الحسابات والمنتجات والطلبات تبقى في قاعدة Supabase الحالية.
           files: Souq-Style-Android.apk
           draft: false
           prerelease: false
