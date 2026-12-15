@@ -8,7 +8,7 @@
 - عنوان الواجهة التي يفتحها التطبيق: https://souq-style.floot.app
 - إعداد `capacitor.config.json` يتضمن `server.url` إلى الموقع المنشور.
 - مجلد `www/` يحتوي حاليًا على صفحة تحويل بسيطة إلى الموقع؛ لا يحتوي على ملفات واجهة محلية مكتملة مثل `app.js` و`styles.css`.
-- الخلفية: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`، وواجهة API النشطة `anqah-api` بالإصدار 33.
+- الخلفية: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`، وواجهة API النشطة `anqah-api` بالإصدار 34.
 - إنشاء APK مجاني عبر GitHub Actions، مع حفظ الحسابات والطلبات والمنتجات والعمولات في قاعدة البيانات الحالية دون نقلها أو حذفها.
 
 **حدود النسخة الحالية:** يلزم اتصال بالإنترنت، وأي تحويل إلى واجهة Android محلية مستقلة يجب أن يكتمل ويُختبر قبل إزالة `server.url`. لا تعتمد على وصف «تطبيق محلي مستقل» حتى تُدمج ملفات الواجهة الفعلية وتنجح اختبارات البناء والتثبيت والتشغيل على جهاز Android.
@@ -134,7 +134,7 @@ Never paste the keystore or its Base64 value into chat, and never commit the key
 
 ## Supabase backend source
 
-The repository mirrors the deployed `anqah-api` Edge Function (version 33, synchronized from the active deployment on 2026-12-16), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
+The repository mirrors the deployed `anqah-api` Edge Function (version 34, synchronized from the active deployment on 2026-12-16), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
 
 The migration manifest is a catalog, not a set of executable SQL migrations or a full restore backup. The `floot-source-snapshot/` directory remains a partial archive; the complete Floot source has not yet been exported.
 
@@ -142,3 +142,6 @@ The migration manifest is a catalog, not a set of executable SQL migrations or a
 ### Supabase schema and routine source
 
 GitHub now includes the detailed database schema catalog, public table/security DDL snapshots, and all 215 database routine definitions under `supabase/`. These are source and reconstruction materials, not a ready-to-run restore; see [the Supabase backend notes](supabase/README.md) before using them. Production rows, Auth users, Storage objects and secrets remain in the live Supabase project.
+
+
+تحديث الخادم الحالي: `anqah-api` v34. يُجمع المخزون المعروض للمنتج من المتغيرات النشطة (المقاسات والألوان) عند وجودها، بينما يبقى التحقق النهائي والخصم على مستوى المتغير المحدد في الخادم.
