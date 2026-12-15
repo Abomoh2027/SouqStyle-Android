@@ -1,7 +1,7 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-16",
-  "appliedCount": 82,
+  "appliedCount": 83,
   "note": "Catalog-only list verified against the live Supabase migration list on 2026-12-16. This is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
@@ -331,6 +331,10 @@
     {
       "version": "20261215231042",
       "name": "preserve_store_attribution_for_historical_ledgers"
+    },
+    {
+      "version": "20261215231434",
+      "name": "retire_legacy_platform_commission_writer"
     }
   ]
 }
