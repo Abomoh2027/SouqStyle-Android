@@ -1,0 +1,256 @@
+{
+  "projectId": "cceszlvajepbwfqfzphj",
+  "snapshotDate": "2026-12-15",
+  "appliedCount": 62,
+  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not SQL migration source and is not sufficient to restore the database. Do not execute these names or create empty migration files from this manifest.",
+  "appliedMigrations": [
+    {
+      "version": "20261129185256",
+      "name": "identity_workspaces_rbac_v1"
+    },
+    {
+      "version": "20261129185442",
+      "name": "rbac_harden_rpc_exposure_v1"
+    },
+    {
+      "version": "20261129185946",
+      "name": "workspace_marketplace_operations_v1"
+    },
+    {
+      "version": "20261129190315",
+      "name": "workspace_checkout_reporting_v1"
+    },
+    {
+      "version": "20261129191226",
+      "name": "workspace_policy_indexes_and_reads_v1"
+    },
+    {
+      "version": "20261129192105",
+      "name": "workspace_admin_review_queue_v1"
+    },
+    {
+      "version": "20261129200521",
+      "name": "product_media_storage_rls_v1"
+    },
+    {
+      "version": "20261129203840",
+      "name": "auth_profile_anon_and_storage_hardening_v1"
+    },
+    {
+      "version": "20261129204010",
+      "name": "private_authorization_tables_explicit_deny_v1"
+    },
+    {
+      "version": "20261130162316",
+      "name": "add_profile_account_type_and_auth_signup_metadata"
+    },
+    {
+      "version": "20261130173335",
+      "name": "persist_app_activity_and_signup_audit"
+    },
+    {
+      "version": "20261130204659",
+      "name": "hardening_grants_policies_and_duplicate_index"
+    },
+    {
+      "version": "20261130204707",
+      "name": "reviews_moderation_and_rating_aggregates"
+    },
+    {
+      "version": "20261130204721",
+      "name": "order_cancel_restock_and_updated_at_triggers"
+    },
+    {
+      "version": "20261130210025",
+      "name": "shipping_totals_stock_sync_default_address_store_required"
+    },
+    {
+      "version": "20261130210328",
+      "name": "clothing_attributes_search_priced_view_notifications"
+    },
+    {
+      "version": "20261130210343",
+      "name": "place_order_apply_active_offers"
+    },
+    {
+      "version": "20261130212524",
+      "name": "shipping_zones_auto_shipping_and_sales_report"
+    },
+    {
+      "version": "20261130212710",
+      "name": "coupons_and_discount_aware_orders"
+    },
+    {
+      "version": "20261130213219",
+      "name": "order_tracking_and_status_history"
+    },
+    {
+      "version": "20261201134931",
+      "name": "restrict_merchant_column_privileges"
+    },
+    {
+      "version": "20261201212143",
+      "name": "restore_admin_moderation_column_grants"
+    },
+    {
+      "version": "20261201212611",
+      "name": "reviews_one_per_product_per_order"
+    },
+    {
+      "version": "20261201214028",
+      "name": "close_anon_seed_upload_and_restrict_campaign_updates"
+    },
+    {
+      "version": "20261202033455",
+      "name": "drop_duplicate_reviews_unique_constraint"
+    },
+    {
+      "version": "20261202033844",
+      "name": "tighten_commission_and_subscription_grants"
+    },
+    {
+      "version": "20261203212948",
+      "name": "security_sweep_least_privilege"
+    },
+    {
+      "version": "20261203213143",
+      "name": "catalog_view_arabic_search_options_sales"
+    },
+    {
+      "version": "20261203213213",
+      "name": "integrity_limits_retention_inventory_reconcile"
+    },
+    {
+      "version": "20261203213238",
+      "name": "notifications_for_merchants_returns_low_stock_bilingual"
+    },
+    {
+      "version": "20261203233914",
+      "name": "protect_profile_password_hash_v1"
+    },
+    {
+      "version": "20261203234217",
+      "name": "restock_on_cancel_v1"
+    },
+    {
+      "version": "20261204135453",
+      "name": "void_commission_on_cancel_v1"
+    },
+    {
+      "version": "20261204201822",
+      "name": "guest_guard_for_rpcs_and_rls_initplan_fixes"
+    },
+    {
+      "version": "20261205131425",
+      "name": "purge_stale_guest_accounts"
+    },
+    {
+      "version": "20261206231821",
+      "name": "harden_crash_reports_admin_categories_and_retention"
+    },
+    {
+      "version": "20261206231842",
+      "name": "discovery_related_suggestions_store_profile_price_drop"
+    },
+    {
+      "version": "20261206231855",
+      "name": "account_export_and_deletion"
+    },
+    {
+      "version": "20261206231938",
+      "name": "fix_delete_my_account_avatar_color"
+    },
+    {
+      "version": "20261207114846",
+      "name": "app_login_attempts_throttle"
+    },
+    {
+      "version": "20261208221819",
+      "name": "fix_delete_my_account_audit_actor"
+    },
+    {
+      "version": "20261215194312",
+      "name": "restrict_privileged_rpc_anonymous_access_v1"
+    },
+    {
+      "version": "20261215194335",
+      "name": "remove_explicit_anon_rpc_execute_v1"
+    },
+    {
+      "version": "20261215194402",
+      "name": "protect_store_management_rpcs_from_anon_v1"
+    },
+    {
+      "version": "20261215200415",
+      "name": "align_workspace_trial_start_fields_v1"
+    },
+    {
+      "version": "20261215200503",
+      "name": "synchronize_store_trial_window_on_activation_v1"
+    },
+    {
+      "version": "20261215200516",
+      "name": "safe_trial_window_activation_guard_v1"
+    },
+    {
+      "version": "20261215200805",
+      "name": "expand_product_types_for_beauty_catalog_v1"
+    },
+    {
+      "version": "20261215201112",
+      "name": "unify_checkout_stock_shipping_and_commission_ledger_v1"
+    },
+    {
+      "version": "20261215201306",
+      "name": "respect_generated_order_line_totals_in_checkout_v1"
+    },
+    {
+      "version": "20261215201355",
+      "name": "protect_admin_order_status_transitions_v1"
+    },
+    {
+      "version": "20261215201447",
+      "name": "backfill_missing_order_commission_records_v1"
+    },
+    {
+      "version": "20261215203117",
+      "name": "align_store_trial_start_fields_and_fee_source_v1"
+    },
+    {
+      "version": "20261215203320",
+      "name": "consolidate_overlapping_media_and_payment_read_policies_v1"
+    },
+    {
+      "version": "20261215203434",
+      "name": "release_legacy_demo_order_branch_allocations_v1"
+    },
+    {
+      "version": "20261215204501",
+      "name": "harden_payment_proof_and_return_inventory_v1"
+    },
+    {
+      "version": "20261215204739",
+      "name": "carry_forward_settled_return_fee_credits_v1"
+    },
+    {
+      "version": "20261215205232",
+      "name": "scope_public_catalog_to_active_stores_v1"
+    },
+    {
+      "version": "20261215205325",
+      "name": "use_scoped_active_store_guard_in_public_catalog_rls_v1"
+    },
+    {
+      "version": "20261215205608",
+      "name": "serialize_return_fee_reversals_with_store_settlement_v1"
+    },
+    {
+      "version": "20261215205754",
+      "name": "enforce_store_status_and_account_review_permissions_v1"
+    },
+    {
+      "version": "20261215210006",
+      "name": "scope_account_requests_to_platform_and_store_managers_v1"
+    }
+  ]
+}

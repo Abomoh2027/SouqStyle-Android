@@ -1,0 +1,4 @@
+project_id = "cceszlvajepbwfqfzphj"
+
+[functions.anqah-api]
+verify_jwt = false

@@ -1,0 +1,317 @@
+{
+  "project": {
+    "id": "cceszlvajepbwfqfzphj",
+    "url": "https://cceszlvajepbwfqfzphj.supabase.co",
+    "region": "ap-southeast-2",
+    "postgresMajorVersion": 17,
+    "status": "ACTIVE_HEALTHY"
+  },
+  "snapshotDate": "2026-12-15",
+  "publicSchema": {
+    "tableCount": 48,
+    "tables": [
+      {
+        "name": "categories",
+        "columnCount": 12,
+        "rlsEnabled": true
+      },
+      {
+        "name": "products",
+        "columnCount": 30,
+        "rlsEnabled": true
+      },
+      {
+        "name": "product_variants",
+        "columnCount": 10,
+        "rlsEnabled": true
+      },
+      {
+        "name": "profiles",
+        "columnCount": 19,
+        "rlsEnabled": true
+      },
+      {
+        "name": "addresses",
+        "columnCount": 10,
+        "rlsEnabled": true
+      },
+      {
+        "name": "cart_items",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "favorites",
+        "columnCount": 3,
+        "rlsEnabled": true
+      },
+      {
+        "name": "orders",
+        "columnCount": 19,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_items",
+        "columnCount": 11,
+        "rlsEnabled": true
+      },
+      {
+        "name": "reviews",
+        "columnCount": 12,
+        "rlsEnabled": true
+      },
+      {
+        "name": "support_tickets",
+        "columnCount": 7,
+        "rlsEnabled": true
+      },
+      {
+        "name": "store_settings",
+        "columnCount": 3,
+        "rlsEnabled": true
+      },
+      {
+        "name": "workspaces",
+        "columnCount": 18,
+        "rlsEnabled": true
+      },
+      {
+        "name": "permission_catalog",
+        "columnCount": 5,
+        "rlsEnabled": true
+      },
+      {
+        "name": "workspace_role_permissions",
+        "columnCount": 2,
+        "rlsEnabled": true
+      },
+      {
+        "name": "workspace_members",
+        "columnCount": 7,
+        "rlsEnabled": true
+      },
+      {
+        "name": "workspace_member_permissions",
+        "columnCount": 5,
+        "rlsEnabled": true
+      },
+      {
+        "name": "account_requests",
+        "columnCount": 12,
+        "rlsEnabled": true
+      },
+      {
+        "name": "audit_log",
+        "columnCount": 8,
+        "rlsEnabled": true
+      },
+      {
+        "name": "offers",
+        "columnCount": 10,
+        "rlsEnabled": true
+      },
+      {
+        "name": "marketing_campaigns",
+        "columnCount": 10,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_commissions",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "inventory_movements",
+        "columnCount": 11,
+        "rlsEnabled": true
+      },
+      {
+        "name": "notifications",
+        "columnCount": 11,
+        "rlsEnabled": true
+      },
+      {
+        "name": "shipping_zones",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "coupons",
+        "columnCount": 13,
+        "rlsEnabled": true
+      },
+      {
+        "name": "coupon_redemptions",
+        "columnCount": 7,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_events",
+        "columnCount": 7,
+        "rlsEnabled": true
+      },
+      {
+        "name": "store_branches",
+        "columnCount": 11,
+        "rlsEnabled": true
+      },
+      {
+        "name": "store_branch_inventory",
+        "columnCount": 7,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_branch_allocations",
+        "columnCount": 13,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_returns",
+        "columnCount": 16,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_return_items",
+        "columnCount": 4,
+        "rlsEnabled": true
+      },
+      {
+        "name": "app_sessions",
+        "columnCount": 5,
+        "rlsEnabled": true
+      },
+      {
+        "name": "platform_commissions",
+        "columnCount": 12,
+        "rlsEnabled": true
+      },
+      {
+        "name": "platform_policy",
+        "columnCount": 4,
+        "rlsEnabled": true
+      },
+      {
+        "name": "platform_fees",
+        "columnCount": 10,
+        "rlsEnabled": true
+      },
+      {
+        "name": "subscription_plans",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "account_subscriptions",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "store_settlements",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "platform_fee_adjustments",
+        "columnCount": 8,
+        "rlsEnabled": true
+      },
+      {
+        "name": "order_payments",
+        "columnCount": 10,
+        "rlsEnabled": true
+      },
+      {
+        "name": "app_crash_reports",
+        "columnCount": 9,
+        "rlsEnabled": true
+      },
+      {
+        "name": "platform_permission_grants",
+        "columnCount": 5,
+        "rlsEnabled": true
+      },
+      {
+        "name": "app_login_attempts",
+        "columnCount": 3,
+        "rlsEnabled": true
+      },
+      {
+        "name": "product_media",
+        "columnCount": 8,
+        "rlsEnabled": true
+      },
+      {
+        "name": "stock_alerts",
+        "columnCount": 7,
+        "rlsEnabled": true
+      },
+      {
+        "name": "payment_proofs",
+        "columnCount": 13,
+        "rlsEnabled": true
+      }
+    ]
+  },
+  "storageBuckets": [
+    {
+      "name": "payment-proofs",
+      "public": false,
+      "maxFileSizeBytes": 5242880,
+      "allowedMimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ]
+    },
+    {
+      "name": "product-media",
+      "public": true,
+      "maxFileSizeBytes": 8388608,
+      "allowedMimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ]
+    },
+    {
+      "name": "review-media",
+      "public": true,
+      "maxFileSizeBytes": 5242880,
+      "allowedMimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ]
+    }
+  ],
+  "installedExtensions": [
+    {
+      "name": "pg_trgm",
+      "version": "1.6"
+    },
+    {
+      "name": "pg_stat_statements",
+      "version": "1.11"
+    },
+    {
+      "name": "supabase_vault",
+      "version": "0.3.2"
+    },
+    {
+      "name": "pgcrypto",
+      "version": "1.3"
+    },
+    {
+      "name": "plpgsql",
+      "version": "1.0"
+    },
+    {
+      "name": "uuid-ossp",
+      "version": "1.1"
+    },
+    {
+      "name": "pg_cron",
+      "version": "1.6.4"
+    }
+  ]
+}
