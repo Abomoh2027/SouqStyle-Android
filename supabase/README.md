@@ -4,13 +4,13 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 32 (ACTIVE)**, source mirror synchronized 2026-12-16
+- Edge Function: `anqah-api` — live deployment **version 33 (ACTIVE)**, source mirror synchronized 2026-12-16
 - Public schema inventory: 48 base tables and 2 views; RLS enabled on all 48 base tables at the last catalog snapshot
 - Applied migration history: **82 records**, verified against the live Supabase migration list on 2026-12-16
 
 ## Repository contents
 
-- `functions/anqah-api/`: seven source files synchronized byte-for-byte from the active Edge Function version 32. The mirror was compared with the live deployment before this update.
+- `functions/anqah-api/`: seven source files synchronized byte-for-byte from the active Edge Function version 33. The mirror was compared with the live deployment before this update.
 - `types/database.types.ts`: generated TypeScript database schema types.
 - `database-inventory.json` and `database-schema-catalog.json`: table/column/RLS metadata, storage bucket settings, extensions, constraints, indexes, functions, views and triggers; no customer rows.
 - `snapshots/` and `routines/`: schema, security, trigger and database-routine source snapshots for review and controlled reconstruction.
@@ -67,3 +67,11 @@ These SQL files are documentation/reconstruction sources, not a ready-to-run mig
 - The latest Supabase security linter reports 13 anonymous-executable and 106 authenticated-executable `SECURITY DEFINER` function findings. These are advisory findings, not all confirmed vulnerabilities: public catalogue functions are intentionally callable, and privileged routines must continue to enforce identity, permission and workspace checks. The linter also reports leaked-password protection disabled in Auth; that setting must be reviewed in the Supabase Auth dashboard.
 - The public RPC smoke-test script in `tests/public_rpc_smoke_test.sql` uses a transaction and ends with `ROLLBACK`; rerun it after changing public RPC permissions or definitions. All 13 checks passed after the latest schema change.
 - `tests/product_store_integrity_test.sql` is a read-only integrity audit for product/workspace ownership, order-line store/product/variant consistency and platform-fee store consistency. All 13 checks passed against the live data snapshot on 2026-12-16.
+
+
+## Edge Function v33 — active product variants in cart (2026-12-16)
+
+- Product catalogue responses now include active variant identifiers, size/color labels, image and stock quantity.
+- Cart items retain their selected `variant_id`; the cart API validates the variant belongs to the product and has sufficient stock before inserting/updating the line.
+- Checkout can now decrement the matching `product_variants.stock_quantity` for the chosen size/color. The existing checkout transaction and per-store order/commission logic remain unchanged.
+- The migration manifest was re-synchronized and compared against the live list: 82 migration version/name records match in order.
