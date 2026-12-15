@@ -27,6 +27,19 @@ https://github.com/Abomoh2027/SouqStyle-Android/releases/latest/download/Souq-St
 
 رابط تشغيل البناء وسجل نتائجه: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
 
+### تثبيت مفتاح توقيع Debug ثابت (لتفادي خطأ تحديث APK)
+
+قد تستخدم خوادم GitHub المؤقتة مفتاح Debug مختلفًا بين عمليتي بناء؛ عندها يرفض Android تثبيت التحديث فوق النسخة الأقدم. أضف مفتاحًا ثابتًا مرة واحدة إلى أسرار المستودع (GitHub Actions Secrets) لتجنب ذلك:
+
+1. على Windows، أنشئ المفتاح محليًا باستخدام JDK المتاح مع Android Studio:
+   `keytool -genkeypair -v -keystore "$env:USERPROFILE\\SouqStyleDebug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt`
+2. انسخ محتوى المفتاح بصيغة Base64 إلى الحافظة:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\\SouqStyleDebug.keystore")) | Set-Clipboard`
+3. افتح [أسرار GitHub Actions للمستودع](https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new)، وأنشئ سرًا بالاسم `ANDROID_DEBUG_KEYSTORE_BASE64`، ثم ألصق القيمة من الحافظة.
+4. شغّل سير العمل يدويًا من تبويب Actions بعد حفظ السر.
+
+لا ترسل المفتاح أو قيمة Base64 في المحادثة، ولا ترفع ملف keystore إلى GitHub. عند الانتقال لأول مرة إلى المفتاح الثابت الجديد، قد تحتاج إلى حذف APK الحالي وتثبيت النسخة الجديدة مرة واحدة. بعد ذلك يستخدم البناء المفتاح نفسه للتحديثات اللاحقة. هذا مفتاح Debug للاختبار فقط وليس مفتاح نشر Google Play.
+
 ### ملاحظات مهمة حول هذه الحزمة
 
 - هذه الحزمة غلاف Android مبني باستخدام Capacitor يفتح الموقع المنشور داخل التطبيق؛ **ليست إعادة بناء كاملة لمصدر Floot كتطبيق Android أصلي**.
@@ -73,6 +86,19 @@ Releases page: https://github.com/Abomoh2027/SouqStyle-Android/releases
 GitHub Actions builds the Capacitor Debug APK automatically after Android shell/workflow changes or when manually started. Each successful build is attached to a GitHub Release, giving the APK a stable download link instead of a 30-day artifact link.
 
 Build history: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows/android-apk.yml
+
+### Stable Debug signing key (prevents APK update signature errors)
+
+GitHub-hosted runners are temporary. Without a stored key, separate builds may use different Android Debug signing keys, which makes Android reject an update over the previously installed APK. Configure one stable key once:
+
+1. On Windows, create a local keystore using the JDK bundled with Android Studio:
+   `keytool -genkeypair -v -keystore "$env:USERPROFILE\\SouqStyleDebug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt`
+2. Copy its Base64 value to the clipboard:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\\SouqStyleDebug.keystore")) | Set-Clipboard`
+3. Open [GitHub Actions repository secrets](https://github.com/Abomoh2027/SouqStyle-Android/settings/secrets/actions/new), create `ANDROID_DEBUG_KEYSTORE_BASE64`, and paste the clipboard value.
+4. Manually run the workflow from the repository's Actions tab after saving the secret.
+
+Never paste the keystore or its Base64 value into chat, and never commit the keystore file to GitHub. Switching from the currently installed APK to this new stable key may require uninstalling the old APK once. Future builds will reuse the same signing identity. This is a Debug key for sideload testing, not a Google Play production signing key.
 
 ### Important limitations
 
