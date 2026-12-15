@@ -1,5 +1,5 @@
 // Public + customer routes: auth, products, cart, favorites, reviews, notifications.
-import { eq, and, desc, inArray } from "npm:drizzle-orm@0.45.2";
+import { eq, and, desc, inArray, isNull } from "npm:drizzle-orm@0.45.2";
 import { randomUUID } from "node:crypto";
 import { db } from "./db.ts";
 import * as s from "./schema.ts";
@@ -312,7 +312,8 @@ async function loadCart(userId: string) {
       const p = pMap.get(it.productId);
       if (!p) continue;
       enriched.push({
-        id: it.id, quantity: it.quantity, size: it.sizeLabel || "", color: it.colorLabel || "",
+        id: it.id, quantity: it.quantity, variantId: it.variantId || null,
+        size: it.sizeLabel || "", color: it.colorLabel || "",
         product: mapProduct(p, sMap.get(p.storeId), cMap.get(p.categoryId)?.slug),
       });
     }
@@ -332,17 +333,52 @@ export async function cartRoute(req: Request): Promise<Response> {
 
   if (req.method === "POST") {
     if (!b.productId) return fail("Missing productId");
-    const qty = Math.max(1, parseInt(b.quantity) || 1);
-    const size = String(b.size || "");
-    const color = String(b.color || "");
-    const [existing] = await db.select().from(s.cartItems).where(and(
-      eq(s.cartItems.userId, user.id), eq(s.cartItems.productId, b.productId),
-      eq(s.cartItems.sizeLabel, size), eq(s.cartItems.colorLabel, color),
-    )).limit(1);
+    const qty = Math.max(1, Math.min(99, parseInt(b.quantity) || 1));
+    let size = String(b.size || "");
+    let color = String(b.color || "");
+    const [product] = await db.select({ id: s.products.id })
+      .from(s.products)
+      .where(and(eq(s.products.id, String(b.productId)), eq(s.products.isPublished, true)))
+      .limit(1);
+    if (!product) return fail("المنتج غير متاح للشراء", 404);
+
+    const variants = await db.select().from(s.productVariants)
+      .where(and(eq(s.productVariants.productId, product.id), eq(s.productVariants.isActive, true)));
+    let variantId: string | null = null;
+    if (variants.length) {
+      const requestedVariantId = String(b.variantId || "");
+      const variant = requestedVariantId
+        ? variants.find((item) => item.id === requestedVariantId)
+        : variants.find((item) =>
+            String(item.sizeLabel || "") === size &&
+            String(item.colorLabel || "") === color
+          );
+      if (!variant) return fail("اختر مقاساً ولوناً متاحين لهذا المنتج قبل إضافته إلى السلة");
+      if (Number(variant.stockQuantity) < qty) return fail("الكمية المطلوبة غير متوفرة لهذا المقاس واللون", 409);
+      variantId = variant.id;
+      size = variant.sizeLabel || size;
+      color = variant.colorLabel || color;
+    } else if (b.variantId) {
+      return fail("الخيار المحدد لا ينتمي إلى هذا المنتج", 400);
+    }
+
+    const conditions = [
+      eq(s.cartItems.userId, user.id),
+      eq(s.cartItems.productId, product.id),
+      eq(s.cartItems.sizeLabel, size),
+      eq(s.cartItems.colorLabel, color),
+    ];
+    conditions.push(variantId ? eq(s.cartItems.variantId, variantId) : isNull(s.cartItems.variantId));
+    const [existing] = await db.select().from(s.cartItems).where(and(...conditions)).limit(1);
     if (existing) {
-      await db.update(s.cartItems).set({ quantity: existing.quantity + qty, updatedAt: new Date() }).where(eq(s.cartItems.id, existing.id));
+      await db.update(s.cartItems)
+        .set({ quantity: existing.quantity + qty, updatedAt: new Date() })
+        .where(eq(s.cartItems.id, existing.id));
     } else {
-      await db.insert(s.cartItems).values({ userId: user.id, productId: b.productId, quantity: qty, sizeLabel: size, colorLabel: color });
+      await db.insert(s.cartItems).values({
+        userId: user.id, productId: product.id, variantId,
+        quantity: qty, sizeLabel: size, colorLabel: color,
+      });
     }
     return json(await loadCart(user.id));
   }
