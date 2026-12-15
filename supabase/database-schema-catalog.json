@@ -7363,12 +7363,6 @@
       "definition": "CHECK (quantity >= 1 AND quantity <= 99)"
     },
     {
-      "name": "cart_items_quantity_max",
-      "type": "check",
-      "table": "cart_items",
-      "definition": "CHECK (quantity <= 99)"
-    },
-    {
       "name": "cart_items_user_id_fkey",
       "type": "foreign_key",
       "table": "cart_items",
@@ -8365,12 +8359,6 @@
       "definition": "CHECK (COALESCE(char_length(size_label), 0) <= 40 AND COALESCE(char_length(color_label), 0) <= 40)"
     },
     {
-      "name": "variants_stock_nonneg_chk",
-      "type": "check",
-      "table": "product_variants",
-      "definition": "CHECK (stock_quantity >= 0) NOT VALID"
-    },
-    {
       "name": "products_average_rating_check",
       "type": "check",
       "table": "products",
@@ -8387,12 +8375,6 @@
       "type": "check",
       "table": "products",
       "definition": "CHECK (compare_at_price_yer IS NULL OR compare_at_price_yer >= price_yer)"
-    },
-    {
-      "name": "products_compare_price_chk",
-      "type": "check",
-      "table": "products",
-      "definition": "CHECK (compare_at_price_yer IS NULL OR compare_at_price_yer >= price_yer) NOT VALID"
     },
     {
       "name": "products_condition_check",
@@ -8417,12 +8399,6 @@
       "type": "primary_key",
       "table": "products",
       "definition": "PRIMARY KEY (id)"
-    },
-    {
-      "name": "products_price_nonneg_chk",
-      "type": "check",
-      "table": "products",
-      "definition": "CHECK (price_yer >= 0) NOT VALID"
     },
     {
       "name": "products_price_yer_check",
@@ -8455,12 +8431,6 @@
       "definition": "UNIQUE (slug)"
     },
     {
-      "name": "products_stock_nonneg_chk",
-      "type": "check",
-      "table": "products",
-      "definition": "CHECK (stock_quantity >= 0) NOT VALID"
-    },
-    {
       "name": "products_stock_quantity_check",
       "type": "check",
       "table": "products",
@@ -8470,7 +8440,7 @@
       "name": "products_store_id_fkey",
       "type": "foreign_key",
       "table": "products",
-      "definition": "FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE SET NULL"
+      "definition": "FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE RESTRICT"
     },
     {
       "name": "products_text_lengths",
