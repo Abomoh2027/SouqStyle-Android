@@ -58,3 +58,8 @@ The SQL files are documentation/reconstruction sources, not a ready-to-run migra
 
 - `migrations/20261215220328_index_stock_alerts_foreign_keys.sql`: adds indexes for `stock_alerts.product_id` and `stock_alerts.variant_id`; both foreign keys now have leading-column index coverage.
 - The live migration catalog also records `20261215215735_harden_public_catalog_rpc_and_postgres_function_defaults_v1`. Its SQL body was not returned by the Supabase migration-list interface and no matching source file was found in this repository during this snapshot. The applied migration is recorded in the manifest; its exact body should be recovered from the authoring environment before attempting a full replay/restore.
+
+
+- `routines/live-public-catalog-rpc-snapshot-20261215.sql`: current live definitions for `zy_assistant_reply`, `zy_category_counts`, and `zy_report_app_event` after the catalog RPC hardening change. This is a function-definition snapshot, not the unavailable original migration body.
+- Public `SECURITY DEFINER` function audit (2026-12-15): 111 functions checked; all 111 have an explicit per-function `search_path` setting. Twelve anonymous-executable functions remain because they support intended public storefront/catalog/checkout behavior or app diagnostics; their data exposure and input limits should continue to be reviewed.
+- Stock-alert foreign-key review (2026-12-15): `stock_alerts.product_id` and `stock_alerts.variant_id` now each have a dedicated index. All three foreign keys on `stock_alerts` have leading-column index coverage.
