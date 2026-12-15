@@ -14,6 +14,14 @@ with first_store as (
 select jsonb_build_object(
   'anonymous_cannot_select_workspaces',
     not has_table_privilege('anon', 'public.workspaces', 'SELECT'),
+  'anonymous_cannot_use_private_schema',
+    not has_schema_privilege('anon', 'private', 'USAGE'),
+  'authenticated_can_use_private_schema_for_scoped_wrappers',
+    has_schema_privilege('authenticated', 'private', 'USAGE'),
+  'public_campaign_click_wrapper_rejects_unknown_code',
+    public.track_campaign_click('ZZZ_SMOKE_TEST_NO_SUCH_CAMPAIGN_20261216') = false,
+  'public_campaign_click_wrapper_rejects_oversized_code',
+    public.track_campaign_click(repeat('x', 129)) = false,
   'active_store_rpc_counts_match',
     (select count(*) from public.list_active_stores()) =
     (select count(*) from public.zy_list_active_stores()),
