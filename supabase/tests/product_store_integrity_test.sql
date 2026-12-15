@@ -14,6 +14,30 @@ select jsonb_build_object(
         and a.attnotnull
         and pg_get_constraintdef(c.oid) like '%ON DELETE RESTRICT%'
     ),
+  'orders_store_fk_is_restrict_and_validated',
+    exists (
+      select 1 from pg_constraint c
+      where c.conrelid='public.orders'::regclass
+        and c.conname='orders_store_id_fkey'
+        and c.contype='f' and c.convalidated
+        and pg_get_constraintdef(c.oid) like '%ON DELETE RESTRICT%'
+    ),
+  'order_items_store_fk_is_restrict_and_validated',
+    exists (
+      select 1 from pg_constraint c
+      where c.conrelid='public.order_items'::regclass
+        and c.conname='order_items_store_id_fkey'
+        and c.contype='f' and c.convalidated
+        and pg_get_constraintdef(c.oid) like '%ON DELETE RESTRICT%'
+    ),
+  'platform_commissions_workspace_fk_is_restrict_and_validated',
+    exists (
+      select 1 from pg_constraint c
+      where c.conrelid='public.platform_commissions'::regclass
+        and c.conname='platform_commissions_workspace_id_fkey'
+        and c.contype='f' and c.convalidated
+        and pg_get_constraintdef(c.oid) like '%ON DELETE RESTRICT%'
+    ),
   'duplicate_product_checks_removed',
     not exists (
       select 1 from pg_constraint
