@@ -1,7 +1,7 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-16",
-  "appliedCount": 80,
+  "appliedCount": 81,
   "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not a complete SQL migration chain or full database backup. The SQL source for some concurrent migrations recorded after 2026-12-15 22:03 UTC was not found in this repository at snapshot time; see the Supabase README.",
   "appliedMigrations": [
     {
@@ -323,6 +323,10 @@
     {
       "version": "20261215224105",
       "name": "revoke_anon_private_schema_access_v1"
+    },
+    {
+      "version": "20261215230646",
+      "name": "align_product_store_fk_and_remove_duplicate_checks"
     }
   ]
 }
