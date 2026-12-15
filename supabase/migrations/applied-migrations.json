@@ -1,8 +1,8 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
-  "snapshotDate": "2026-12-15",
-  "appliedCount": 62,
-  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not SQL migration source and is not sufficient to restore the database. Do not execute these names or create empty migration files from this manifest.",
+  "snapshotDate": "2026-12-16",
+  "appliedCount": 72,
+  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not SQL migration source and is not sufficient to restore the database. The SQL file for the latest change is included separately; older migration bodies were not supplied by the listing API.",
   "appliedMigrations": [
     {
       "version": "20261129185256",
@@ -251,6 +251,46 @@
     {
       "version": "20261215210006",
       "name": "scope_account_requests_to_platform_and_store_managers_v1"
+    },
+    {
+      "version": "20261215210134",
+      "name": "tighten_account_request_review_and_visibility_v1"
+    },
+    {
+      "version": "20261215210233",
+      "name": "require_delivered_order_before_product_review_v1"
+    },
+    {
+      "version": "20261215210304",
+      "name": "align_account_request_approvals_with_platform_permission_codes_v1"
+    },
+    {
+      "version": "20261215210657",
+      "name": "enforce_admin_panel_read_permissions_and_protect_platform_roles_v1"
+    },
+    {
+      "version": "20261215210923",
+      "name": "preserve_developer_identity_in_admin_user_updates_v1"
+    },
+    {
+      "version": "20261215211237",
+      "name": "restrict_payment_proof_writes_and_scope_team_account_requests_v1"
+    },
+    {
+      "version": "20261215211722",
+      "name": "bind_workspace_rls_to_delegated_platform_permissions_v1"
+    },
+    {
+      "version": "20261215211913",
+      "name": "require_explicit_platform_grants_for_sensitive_rpc_operations_v1"
+    },
+    {
+      "version": "20261215212320",
+      "name": "close_remaining_platform_admin_rpc_bypasses_v1"
+    },
+    {
+      "version": "20261215212328",
+      "name": "use_store_city_for_featured_stores"
     }
   ]
 }
