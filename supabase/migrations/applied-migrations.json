@@ -1,8 +1,8 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-16",
-  "appliedCount": 74,
-  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not SQL migration source and is not sufficient to restore the database. SQL source snapshots are included only for selected migrations documented in this folder; migration 20261215215735 is recorded here but its SQL body was not available from the migration-list API or found in the GitHub repository at snapshot time.",
+  "appliedCount": 80,
+  "note": "Catalog-only list of migrations recorded as applied on the live Supabase project. This is not a complete SQL migration chain or full database backup. The SQL source for some concurrent migrations recorded after 2026-12-15 22:03 UTC was not found in this repository at snapshot time; see the Supabase README.",
   "appliedMigrations": [
     {
       "version": "20261129185256",
@@ -299,6 +299,30 @@
     {
       "version": "20261215220328",
       "name": "index_stock_alerts_foreign_keys"
+    },
+    {
+      "version": "20261215220457",
+      "name": "align_merchant_workspace_request_review_with_edge_api_v1"
+    },
+    {
+      "version": "20261215220528",
+      "name": "preserve_customer_access_when_account_requests_are_rejected_v1"
+    },
+    {
+      "version": "20261215220825",
+      "name": "align_workspace_metadata_rls_with_platform_domain_read_grants_v1"
+    },
+    {
+      "version": "20261215221450",
+      "name": "align_manageable_store_list_with_delegated_domain_views_v1"
+    },
+    {
+      "version": "20261215221631",
+      "name": "close_legacy_store_reactivation_team_override_and_platform_grant_gaps_v1"
+    },
+    {
+      "version": "20261215224105",
+      "name": "revoke_anon_private_schema_access_v1"
     }
   ]
 }
