@@ -262,7 +262,6 @@ CREATE TRIGGER orders_bump_sales AFTER UPDATE OF status ON orders FOR EACH ROW E
 CREATE TRIGGER orders_log_status AFTER INSERT OR UPDATE OF status ON orders FOR EACH ROW EXECUTE FUNCTION private.log_order_status();
 CREATE TRIGGER orders_notify_status AFTER INSERT OR UPDATE OF status ON orders FOR EACH ROW EXECUTE FUNCTION private.notify_order_status();
 CREATE TRIGGER orders_notify_store AFTER INSERT ON orders FOR EACH ROW EXECUTE FUNCTION private.notify_store_new_order();
-CREATE TRIGGER orders_record_platform_commission AFTER INSERT ON orders FOR EACH ROW EXECUTE FUNCTION private.record_platform_commission_on_order();
 CREATE TRIGGER orders_release_coupon AFTER UPDATE OF status ON orders FOR EACH ROW EXECUTE FUNCTION private.release_coupon_on_cancel();
 CREATE TRIGGER orders_restock_on_cancel AFTER UPDATE OF status ON orders FOR EACH ROW EXECUTE FUNCTION private.restock_on_cancel();
 CREATE TRIGGER orders_void_commission_on_cancel AFTER UPDATE OF status ON orders FOR EACH ROW EXECUTE FUNCTION private.void_commission_on_cancel();
