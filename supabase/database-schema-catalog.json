@@ -11115,14 +11115,6 @@
       "definition": "CREATE TRIGGER orders_notify_store AFTER INSERT ON orders FOR EACH ROW EXECUTE FUNCTION private.notify_store_new_order()"
     },
     {
-      "name": "orders_record_platform_commission",
-      "table": "orders",
-      "schema": "public",
-      "enabled": "O",
-      "function": "private.record_platform_commission_on_order",
-      "definition": "CREATE TRIGGER orders_record_platform_commission AFTER INSERT ON orders FOR EACH ROW EXECUTE FUNCTION private.record_platform_commission_on_order()"
-    },
-    {
       "name": "orders_release_coupon",
       "table": "orders",
       "schema": "public",
