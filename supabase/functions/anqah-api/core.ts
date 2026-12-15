@@ -45,10 +45,39 @@ export const WORKSPACE_CODES = [
   "inventory.view", "inventory.manage", "offers.view", "offers.manage", "reports.view", "settings.manage", "team.manage",
 ];
 export const PLATFORM_CODES = [
-  "platform.users.manage", "platform.merchants.approve", "platform.commissions.view", "platform.settings.manage",
-  "platform.audit.view", "stores.view_all", "orders.view_all", "products.moderate",
+  "platform.users.manage", "platform.roles.manage", "platform.merchants.approve",
+  "platform.commissions.view", "platform.commissions.settle",
+  "platform.settings.manage", "platform.audit.view", "platform.support.manage",
+  "platform.inventory.view", "platform.inventory.manage",
+  "platform.offers.view", "platform.offers.manage", "platform.orders.manage",
+  "stores.view_all", "orders.view_all", "products.moderate",
 ];
 export const ALL_CODES = [...WORKSPACE_CODES, ...PLATFORM_CODES];
+
+function globalWorkspaceCodesFor(grants: Set<string>): string[] {
+  const codes = new Set<string>();
+  const has = (...items: string[]) => items.some((item) => grants.has(item));
+  if (has("orders.view_all", "platform.orders.manage")) codes.add("orders.view");
+  if (grants.has("platform.orders.manage")) codes.add("orders.manage");
+  if (grants.has("products.moderate")) {
+    codes.add("products.view");
+    codes.add("products.manage");
+  }
+  if (has("platform.offers.view", "platform.offers.manage")) codes.add("offers.view");
+  if (grants.has("platform.offers.manage")) codes.add("offers.manage");
+  if (has("platform.inventory.view", "platform.inventory.manage")) codes.add("inventory.view");
+  if (grants.has("platform.inventory.manage")) codes.add("inventory.manage");
+  if (grants.has("platform.commissions.view")) codes.add("reports.view");
+  if (grants.has("platform.users.manage")) codes.add("team.manage");
+  if (grants.has("platform.settings.manage")) codes.add("settings.manage");
+  if (has("stores.view_all", "platform.merchants.approve", "orders.view_all",
+          "platform.orders.manage", "platform.commissions.view", "platform.users.manage",
+          "platform.inventory.view", "platform.inventory.manage",
+          "platform.offers.view", "platform.offers.manage")) {
+    codes.add("workspace.view");
+  }
+  return [...codes];
+}
 export const ORDER_STATUS_IDS = ["awaiting_confirmation", "confirmed", "preparing", "shipped", "delivered", "cancelled"];
 export const ORDER_LABELS: Record<string, string> = {
   awaiting_confirmation: "قيد الانتظار", confirmed: "تم التأكيد", preparing: "جارٍ التجهيز",
@@ -86,9 +115,28 @@ export function defaultSlugForMain(id: string): string {
   return DEFAULT_SLUG[id] || "women-dresses";
 }
 
-export const isDeveloper = (u: any) => u?.role === "developer";
-export const isAdmin = (u: any) => u?.role === "admin" || u?.role === "system_admin";
+export const isDeveloper = (u: any) => u?.isDeveloper === true;
+export const isAdmin = (u: any) => !isDeveloper(u) && (u?.role === "admin" || u?.role === "system_admin");
 export const isPlatform = (u: any) => isDeveloper(u) || isAdmin(u);
+
+async function registeredDeveloper(user: any): Promise<boolean> {
+  if (user?.isDeveloper === true) return true;
+  if (typeof user?.isDeveloper === "boolean") return user.isDeveloper;
+  if (!user?.id) return false;
+  try {
+    const result: any = await db.execute(sql`
+      select exists(
+        select 1 from private.developer_accounts d where d.user_id = ${user.id}::uuid
+      ) as is_developer
+    `);
+    const rows = result?.rows ?? result;
+    return !!rows?.[0]?.is_developer;
+  } catch (error) {
+    // Fail closed for privileged access when the registry cannot be checked.
+    console.error("developer registry check failed", error);
+    return false;
+  }
+}
 
 /* ---------------- passwords (PBKDF2-SHA256 + per-user salt) ----------------
  * Stored format:  pbkdf2$<iterations>$<salt b64>$<hash b64>
@@ -239,11 +287,14 @@ export async function currentUser(req: Request): Promise<any | null> {
   const row = rows[0];
   if (!row || new Date(row.expiresAt) <= new Date()) return null;
   if (row.user.accountStatus === "suspended" || row.user.accountStatus === "deleted") return null;
-  return row.user;
+  const isDeveloperAccount = await registeredDeveloper(row.user);
+  return { ...row.user, isDeveloper: isDeveloperAccount };
 }
 
 /* ---------------- permissions (inheritance) ---------------- */
 export async function getPermissions(user: any) {
+  const developer = await registeredDeveloper(user);
+  if (developer) user.isDeveloper = true;
   const byWorkspace: Record<string, string[]> = {};
   const memberships = await db
     .select()
@@ -251,20 +302,18 @@ export async function getPermissions(user: any) {
     .where(and(eq(s.workspaceMembers.userId, user.id), eq(s.workspaceMembers.status, "active")));
   const mems = memberships.map((m) => ({ id: m.id, workspaceId: m.workspaceId, memberRole: m.memberRole }));
 
-  if (isPlatform(user)) {
-    memberships.forEach((m) => { byWorkspace[m.workspaceId] = [...WORKSPACE_CODES]; });
-    const all = isDeveloper(user) ? [...ALL_CODES] : PLATFORM_CODES.filter((c) => c !== "platform.settings.manage");
-    return { all, byWorkspace, memberships: mems };
-  }
-
+  // Workspace membership remains the source of store-scoped permissions,
+  // even when the same account also has a platform role.
   for (const m of memberships) {
     let codes: string[];
     if (m.memberRole === "owner") {
       codes = [...WORKSPACE_CODES];
     } else {
-      const base = await db.select().from(s.workspaceRolePermissions).where(eq(s.workspaceRolePermissions.memberRole, m.memberRole));
+      const base = await db.select().from(s.workspaceRolePermissions)
+        .where(eq(s.workspaceRolePermissions.memberRole, m.memberRole));
       codes = base.map((b) => b.permissionCode);
-      const overrides = await db.select().from(s.workspaceMemberPermissions).where(eq(s.workspaceMemberPermissions.membershipId, m.id));
+      const overrides = await db.select().from(s.workspaceMemberPermissions)
+        .where(eq(s.workspaceMemberPermissions.membershipId, m.id));
       for (const o of overrides) {
         if (o.allowed && !codes.includes(o.permissionCode)) codes.push(o.permissionCode);
         if (!o.allowed) codes = codes.filter((c) => c !== o.permissionCode);
@@ -272,14 +321,40 @@ export async function getPermissions(user: any) {
     }
     byWorkspace[m.workspaceId] = codes;
   }
+
+  if (developer || isDeveloper(user)) {
+    return {
+      all: [...ALL_CODES],
+      byWorkspace,
+      memberships: mems,
+      globalWorkspaceCodes: [...WORKSPACE_CODES],
+      isDeveloper: true,
+    };
+  }
+
+  if (isPlatform(user)) {
+    const rows = await db.select().from(s.platformPermissionGrants)
+      .where(and(
+        eq(s.platformPermissionGrants.userId, user.id),
+        eq(s.platformPermissionGrants.allowed, true),
+      ));
+    const grants = new Set(rows.map((r) => r.permissionCode));
+    const globalWorkspaceCodes = globalWorkspaceCodesFor(grants);
+    const all = [...new Set([...grants, ...globalWorkspaceCodes])];
+    return { all, byWorkspace, memberships: mems, globalWorkspaceCodes, isDeveloper: false };
+  }
+
   const all = [...new Set(Object.values(byWorkspace).flat())];
-  return { all, byWorkspace, memberships: mems };
+  return { all, byWorkspace, memberships: mems, globalWorkspaceCodes: [], isDeveloper: false };
 }
 
 export function hasPerm(perms: any, code: string, workspaceId?: string | null): boolean {
-  if (workspaceId && perms.byWorkspace[workspaceId]?.includes(code)) return true;
-  if (!workspaceId && perms.all.includes(code)) return true;
-  if (workspaceId && perms.all.includes(code) && PLATFORM_CODES.includes(code)) return true;
+  if (!perms) return false;
+  if (perms.isDeveloper) return true;
+  if (workspaceId && perms.byWorkspace?.[workspaceId]?.includes(code)) return true;
+  if (workspaceId && perms.globalWorkspaceCodes?.includes(code)) return true;
+  if (!workspaceId && (perms.all || []).includes(code)) return true;
+  if (workspaceId && (perms.all || []).includes(code) && PLATFORM_CODES.includes(code)) return true;
   return false;
 }
 
@@ -423,13 +498,15 @@ export async function publicUser(u: any, perms?: any) {
   }
   const mem = perms?.memberships?.find((m: any) => m.workspaceId === wsId);
   if (mem) memberRole = mem.memberRole;
+  const developer = isDeveloper(u) || perms?.isDeveloper === true;
   return {
     id: u.id,
     name: u.displayName || "مستخدم",
     email: u.email || "",
     phone: u.phone || "",
-    role: u.role,
-    accountType: u.accountType,
+    role: developer ? "developer" : u.role,
+    isDeveloper: developer,
+    accountType: developer ? "platform" : u.accountType,
     accountStatus: u.accountStatus,
     storeName,
     avatarColor: u.avatarColor || "#9D2C4A",
