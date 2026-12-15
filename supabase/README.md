@@ -6,7 +6,7 @@
 - PostgreSQL major version: 17
 - Edge Function: `anqah-api` — live deployment **version 32 (ACTIVE)**, source mirror synchronized 2026-12-16
 - Public schema inventory: 48 base tables and 2 views; RLS enabled on all 48 base tables at the last catalog snapshot
-- Applied migration history: **81 records**, verified against the live Supabase migration list on 2026-12-16
+- Applied migration history: **82 records**, verified against the live Supabase migration list on 2026-12-16
 
 ## Repository contents
 
@@ -14,7 +14,7 @@
 - `types/database.types.ts`: generated TypeScript database schema types.
 - `database-inventory.json` and `database-schema-catalog.json`: table/column/RLS metadata, storage bucket settings, extensions, constraints, indexes, functions, views and triggers; no customer rows.
 - `snapshots/` and `routines/`: schema, security, trigger and database-routine source snapshots for review and controlled reconstruction.
-- `migrations/applied-migrations.json`: catalog of the 81 migration versions and names applied to the live project. It is not a replayable migration chain.
+- `migrations/applied-migrations.json`: catalog of the 82 migration versions and names applied to the live project. It is not a replayable migration chain.
 
 ## Live database and backup warning
 
@@ -62,7 +62,8 @@ These SQL files are documentation/reconstruction sources, not a ready-to-run mig
 - `migrations/20261215220328_index_stock_alerts_foreign_keys.sql` adds indexes for `stock_alerts.product_id` and `stock_alerts.variant_id`.
 - `migrations/20261215224105_revoke_anon_private_schema_access_v1.sql` revokes anonymous USAGE on the `private` schema and anonymous EXECUTE on its functions. The campaign-click wrapper remains narrowly scoped so public campaign tracking can work without anonymous access to internal helpers.
 - `migrations/20261215230646_align_product_store_fk_and_remove_duplicate_checks.sql` aligns `products.store_id` (`NOT NULL`) with `ON DELETE RESTRICT`, then removes five redundant CHECK constraints already covered by validated equivalents. No application rows were deleted or rewritten.
-- The 81-row migration manifest was compared with the current live migration list; versions and names match in order. The original SQL bodies for some applied concurrent migrations are still missing, so this does not constitute a full restore chain.
+- `migrations/20261215231042_preserve_store_attribution_for_historical_ledgers.sql` changes the store references on orders, order items and legacy platform commissions to `ON DELETE RESTRICT`. Close or suspend a store instead of hard-deleting its workspace so historical sales and commission attribution remain intact.
+- The 82-row migration manifest was compared with the current live migration list; versions and names match in order. The original SQL bodies for some applied concurrent migrations are still missing, so this does not constitute a full restore chain.
 - The latest Supabase security linter reports 13 anonymous-executable and 106 authenticated-executable `SECURITY DEFINER` function findings. These are advisory findings, not all confirmed vulnerabilities: public catalogue functions are intentionally callable, and privileged routines must continue to enforce identity, permission and workspace checks. The linter also reports leaked-password protection disabled in Auth; that setting must be reviewed in the Supabase Auth dashboard.
 - The public RPC smoke-test script in `tests/public_rpc_smoke_test.sql` uses a transaction and ends with `ROLLBACK`; rerun it after changing public RPC permissions or definitions. All 13 checks passed after the latest schema change.
-- `tests/product_store_integrity_test.sql` is a read-only integrity audit for product/workspace ownership, order-line store/product/variant consistency and platform-fee store consistency. All 10 checks passed against the live data snapshot on 2026-12-16.
+- `tests/product_store_integrity_test.sql` is a read-only integrity audit for product/workspace ownership, order-line store/product/variant consistency and platform-fee store consistency. All 13 checks passed against the live data snapshot on 2026-12-16.
