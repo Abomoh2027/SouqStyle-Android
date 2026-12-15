@@ -580,6 +580,9 @@ export async function enrichProducts(rows: any[]) {
     const p: any = mapProduct(r, sMap.get(r.storeId), cat?.slug);
     p.categoryName = cat?.nameAr || "";
     p.variants = vMap.get(r.id) || [];
+    if (p.variants.length) {
+      p.stock = p.variants.reduce((total: number, variant: any) => total + Number(variant.stockQuantity || 0), 0);
+    }
     return p;
   });
 }
