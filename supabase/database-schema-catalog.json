@@ -7882,7 +7882,7 @@
       "name": "order_items_store_id_fkey",
       "type": "foreign_key",
       "table": "order_items",
-      "definition": "FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE SET NULL"
+      "definition": "FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE RESTRICT"
     },
     {
       "name": "order_items_unit_price_yer_check",
@@ -8080,7 +8080,7 @@
       "name": "orders_store_id_fkey",
       "type": "foreign_key",
       "table": "orders",
-      "definition": "FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE SET NULL"
+      "definition": "FOREIGN KEY (store_id) REFERENCES workspaces(id) ON DELETE RESTRICT"
     },
     {
       "name": "orders_subtotal_yer_check",
@@ -8158,7 +8158,7 @@
       "name": "platform_commissions_workspace_id_fkey",
       "type": "foreign_key",
       "table": "platform_commissions",
-      "definition": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE SET NULL"
+      "definition": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT"
     },
     {
       "name": "platform_fee_adjustments_fee_id_fkey",
