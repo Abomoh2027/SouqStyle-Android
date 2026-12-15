@@ -42,3 +42,9 @@
 - Merchant product creation in this client currently creates a product with its basic sizes/colors text; full per-variant inventory creation/editing remains a separate seller-workspace enhancement.
 - Seller screens currently display published catalogue products and the order workflow exposed by the current API; they are not a complete inventory/finance management console yet.
 - End-to-end device verification is still required before calling this a production-ready release.
+
+## Build 10 result (2026-12-16)
+- GitHub Actions Build 10 completed successfully and published the APK as `souq-style-android-build-10`.
+- The app sends the project's publishable API key in the `apikey` header and keeps the opaque app session separate in `x-anqah-token`.
+- The client code does not include a service-role key, and the packaged Capacitor config has no remote `server.url`.
+- APK SHA-256: `100d5b6d71180b2665e836e85de674777ea63fe978237fa03aaffc4a5c291cd6`.
