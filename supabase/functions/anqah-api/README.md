@@ -1,11 +1,21 @@
 # anqah-api Edge Function
 
-Source mirrored from the active Supabase deployment (version 23 at snapshot time).
+Source mirrored byte-for-byte from the active Supabase deployment on 2026-12-16: **version 32 (ACTIVE)**.
 
-Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`.
+Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`. The source in this directory was compared with the live deployed function; all seven files match version 32 at the time of synchronization.
 
-The existing route layer handles its own session and permission checks. The deployed function has JWT gateway verification disabled (`verify_jwt = false`) to preserve its current custom-token API contract. Review authentication and authorization in the route handlers before exposing new routes.
+## Authentication and permissions
 
-The platform account-creation route requires an explicit password; the former hard-coded `demo1234` fallback was removed before this snapshot was taken.
+- The gateway setting is intentionally `verify_jwt = false`. This API uses its own opaque custom session token in `x-anqah-token`; route handlers validate the session and apply permissions. Do not replace this contract with a gateway JWT requirement without changing and testing both Android and web clients.
+- The developer identity is checked against the protected `private.developer_accounts` registry, not trusted from a profile role string alone.
+- Platform administrators receive only the explicit domain permissions recorded in `public.platform_permission_grants`. A `system_admin` role by itself does not grant unrestricted developer access.
+- Store-staff permissions remain scoped to their store membership. Sensitive platform changes are audited and developer-only where required.
+- Merchant trial state, fee accrual and settlement are handled against the live database routines and authoritative `platform_fees` ledger.
 
-Server environment variable names used by the source include `ANQAH_DB_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Their values are intentionally absent. Configure them as Supabase Function Secrets, never in source control or an Android client.
+## Server secrets
+
+The function reads server-side environment variables including `ANQAH_DB_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`. Values are intentionally absent from this repository. Keep them in Supabase Function Secrets; never include service-role credentials in GitHub, Android resources or browser JavaScript.
+
+## Deployment contract
+
+The active deployed function is version 32 and currently has `verify_jwt = false`. This directory is a source mirror, not a deploy action. After changing any file here, review the diff, test it against a non-production branch where possible, and deploy explicitly to the intended Supabase project. Do not deploy an older snapshot over the active function.
