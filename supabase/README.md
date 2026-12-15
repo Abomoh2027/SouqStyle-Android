@@ -6,14 +6,14 @@
 - PostgreSQL major version: 17
 - Edge Function: `anqah-api` — deployed version 23 at snapshot time
 - Public schema inventory: 48 tables; RLS enabled on all 48 tables at snapshot time
-- Applied migration history: 62 records at snapshot time
+- Applied migration history: 72 records at snapshot time
 
 ## Repository contents
 
 - `functions/anqah-api/`: source read back from the deployed Edge Function, including the fix requiring an explicit password when platform administrators create accounts.
 - `types/database.types.ts`: generated TypeScript database schema types.
 - `database-inventory.json`: table/column/RLS metadata, Storage bucket settings and extensions; no customer rows.
-- `migrations/applied-migrations.json`: catalog of migration names and versions already applied to the live project.
+- `migrations/applied-migrations.json`: current catalog of migration names and versions already applied to the live project. The latest migration SQL is mirrored alongside it.
 - `config.toml`: project reference and the existing Edge Function gateway JWT setting.
 
 ## Live database and backup warning
@@ -47,3 +47,8 @@ The following files are also committed:
 - `routines/database-routines-001-100.sql`, `101-200.sql`, and `201-215.sql`: source text for all 215 functions read from the live PostgreSQL catalog.
 
 The SQL files are documentation/reconstruction sources, not a ready-to-run migration chain. They may rely on Supabase-managed schemas/roles/extensions and on one another. Test on a separate empty Supabase project/branch and reconcile dependencies, grants, storage configuration and Auth settings before any restore. Never run these snapshots against the existing populated production database.
+
+
+## Latest mirrored database migration (2026-12-16)
+
+- `migrations/20261215212328_use_store_city_for_featured_stores.sql`: the featured-stores RPC now returns the city stored on the merchant workspace, instead of reading the city from the store owner's personal address record. It preserves the RPC result shape and its existing execution grants.
