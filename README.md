@@ -94,3 +94,8 @@ Build history: https://github.com/Abomoh2027/SouqStyle-Android/actions/workflows
 The repository mirrors the deployed `anqah-api` Edge Function (version 23 at sync time), generated database types, and database/migration metadata in [supabase/](supabase/README.md). The live database remains in project `cceszlvajepbwfqfzphj`; this commit does not reset or replace its data.
 
 The migration manifest is a catalog, not a set of executable SQL migrations or a full restore backup. The `floot-source-snapshot/` directory remains a partial archive; the complete Floot source has not yet been exported.
+
+
+### Supabase schema and routine source
+
+GitHub now includes the detailed database schema catalog, public table/security DDL snapshots, and all 215 database routine definitions under `supabase/`. These are source and reconstruction materials, not a ready-to-run restore; see [the Supabase backend notes](supabase/README.md) before using them. Production rows, Auth users, Storage objects and secrets remain in the live Supabase project.
