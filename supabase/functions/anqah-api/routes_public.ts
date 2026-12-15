@@ -5,7 +5,7 @@ import { db } from "./db.ts";
 import * as s from "./schema.ts";
 import {
   json, fail, readBody, tokenOf, currentUser, createSession, destroySession, createProfile, audit, notify,
-  getPermissions, hasPerm, isPlatform, publicUser, verifyPassword, hashPassword, dummyPasswordWork,
+  getPermissions, hasPerm, publicUser, verifyPassword, hashPassword, dummyPasswordWork,
   clientIp, loginRetryAfter, recordLoginFailure, clearLoginFailures, LOGIN_LIMIT_PER_EMAIL, LOGIN_LIMIT_PER_IP, enrichProducts, DEMO_EMAILS,
   defaultSlugForMain, slugsForMain,
 } from "./core.ts";
@@ -191,16 +191,16 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
   if (req.method === "POST") {
     const perms = await getPermissions(user);
     let storeId: string | null = null;
-    if (isPlatform(user) && b.storeId) storeId = b.storeId;
+    if (b.storeId && hasPerm(perms, "products.manage", String(b.storeId))) storeId = String(b.storeId);
     else if (user.primaryWorkspaceId) storeId = user.primaryWorkspaceId;
     else if (perms.memberships[0]) storeId = perms.memberships[0].workspaceId;
     if (!storeId) return fail("لا يوجد متجر مرتبط بحسابك بعد. اطلب فتح متجر من صفحة البيع وسيعتمده مدير النظام", 403);
-    if (!isPlatform(user) && !hasPerm(perms, "products.manage", storeId)) {
+    if (!hasPerm(perms, "products.manage", storeId)) {
       return fail("ليس لديك صلاحية إدارة المنتجات في هذا المتجر", 403);
     }
     const [ws] = await db.select().from(s.workspaces).where(eq(s.workspaces.id, storeId)).limit(1);
     if (!ws) return fail("المتجر غير موجود", 404);
-    if (ws.status !== "active" && !isPlatform(user)) return fail("متجرك بانتظار اعتماد مدير النظام قبل نشر المنتجات", 403);
+    if (ws.status !== "active" && !hasPerm(perms, "platform.merchants.approve")) return fail("المتجر بانتظار اعتماد إدارة المنصة قبل نشر المنتجات", 403);
     if (!String(b.title || "").trim()) return fail("أدخل اسم المنتج");
     const price = parseInt(b.price);
     if (!price || price <= 0) return fail("أدخل سعراً صحيحاً بالريال اليمني");
@@ -243,7 +243,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     const [existing] = await db.select().from(s.products).where(eq(s.products.id, b.id)).limit(1);
     if (!existing) return fail("المنتج غير موجود", 404);
     const perms = await getPermissions(user);
-    const canManage = isPlatform(user) || hasPerm(perms, "products.manage", existing.storeId) || hasPerm(perms, "inventory.manage", existing.storeId);
+    const canManage = hasPerm(perms, "products.manage", existing.storeId) || hasPerm(perms, "inventory.manage", existing.storeId);
     if (!canManage) return fail("ليس لديك صلاحية تعديل هذا المنتج", 403);
 
     const patch: any = { updatedAt: new Date() };
@@ -284,7 +284,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     const [existing] = await db.select().from(s.products).where(eq(s.products.id, b.id)).limit(1);
     if (!existing) return fail("المنتج غير موجود", 404);
     const perms = await getPermissions(user);
-    if (!(isPlatform(user) || hasPerm(perms, "products.manage", existing.storeId))) return fail("ليس لديك صلاحية حذف هذا المنتج", 403);
+    if (!hasPerm(perms, "products.manage", existing.storeId)) return fail("ليس لديك صلاحية حذف هذا المنتج", 403);
     await db.delete(s.products).where(eq(s.products.id, b.id));
     await audit(user.id, "product.deleted", "product", b.id, { title: existing.nameAr }, existing.storeId);
     return json({ ok: true });
@@ -405,7 +405,13 @@ export async function reviewsRoute(req: Request): Promise<Response> {
   if (req.method === "DELETE") {
     const [r] = await db.select().from(s.reviews).where(eq(s.reviews.id, b.id)).limit(1);
     if (!r) return fail("التقييم غير موجود", 404);
-    if (r.userId !== user.id && !isPlatform(user)) return fail("يمكنك حذف تقييمك فقط", 403);
+    if (r.userId !== user.id) {
+      const [reviewProduct] = await db.select({ storeId: s.products.storeId }).from(s.products)
+        .where(eq(s.products.id, r.productId)).limit(1);
+      if (!reviewProduct || !hasPerm(perms, "products.manage", reviewProduct.storeId)) {
+        return fail("يمكنك حذف تقييمك فقط أو يلزمك إذن الإشراف على تقييمات المتجر", 403);
+      }
+    }
     await db.delete(s.reviews).where(eq(s.reviews.id, b.id));
     return json({ ok: true });
   }
