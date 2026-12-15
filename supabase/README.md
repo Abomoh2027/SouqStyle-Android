@@ -61,14 +61,14 @@ The SQL files are documentation/reconstruction sources, not a ready-to-run migra
 
 
 - `routines/live-public-catalog-rpc-snapshot-20261215.sql`: current live definitions for `zy_assistant_reply`, `zy_category_counts`, and `zy_report_app_event` after the catalog RPC hardening change. This is a function-definition snapshot, not the unavailable original migration body.
-- Public `SECURITY DEFINER` function audit (2026-12-15): 111 functions checked; all 111 have an explicit per-function `search_path` setting. Twelve anonymous-executable functions remain because they support intended public storefront/catalog/checkout behavior or app diagnostics; their data exposure and input limits should continue to be reviewed.
+- Public `SECURITY DEFINER` function audit (2026-12-15): 111 functions checked; all 111 have an explicit per-function `search_path` setting. Thirteen anonymous-executable SECURITY DEFINER functions remain because they support public storefront/catalog/checkout, campaign-click tracking or app diagnostics. The campaign-click wrapper is input-limited and the internal `private` schema is no longer usable by `anon`.
 - Stock-alert foreign-key review (2026-12-15): `stock_alerts.product_id` and `stock_alerts.variant_id` now each have a dedicated index. All three foreign keys on `stock_alerts` have leading-column index coverage.
 
 
 ## Public RPC smoke test
 
-- `tests/public_rpc_smoke_test.sql` exercises the customer-facing read-only RPC contract as the `anon` database role. It checks that direct reads of `workspaces` remain blocked while the intended storefront, store-profile, shipping-quote, category, assistant, payment-options and review RPCs remain callable.
-- The script uses a transaction and ends with `ROLLBACK`; it contains no data-changing statements. Re-run it after changing public RPC permissions or function definitions.
+- `tests/public_rpc_smoke_test.sql` exercises the customer-facing read-only RPC contract as the `anon` database role. It checks that direct reads of `workspaces` and anonymous access to the `private` schema remain blocked while the intended storefront, store-profile, shipping-quote, category, assistant, payment-options, review and campaign-click RPCs remain callable.
+- The script uses a transaction and ends with `ROLLBACK`, so any test-function side effects do not persist. Re-run it after changing public RPC permissions or function definitions.
 
 
 ## Internal-schema access hardening (2026-12-16)
