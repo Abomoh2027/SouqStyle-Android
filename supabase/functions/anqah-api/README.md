@@ -1,8 +1,8 @@
 # anqah-api Edge Function
 
-Source mirrored byte-for-byte from the active Supabase deployment on 2026-12-16: **version 32 (ACTIVE)**.
+Source mirrored byte-for-byte from the active Supabase deployment on 2026-12-16: **version 33 (ACTIVE)**.
 
-Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`. The source in this directory was compared with the live deployed function; all seven files match version 32 at the time of synchronization.
+Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`. The source in this directory was compared with the live deployed function; all seven files match version 33 at the time of synchronization.
 
 ## Authentication and permissions
 
@@ -18,4 +18,8 @@ The function reads server-side environment variables including `ANQAH_DB_URL`, `
 
 ## Deployment contract
 
-The active deployed function is version 32 and currently has `verify_jwt = false`. This directory is a source mirror, not a deploy action. After changing any file here, review the diff, test it against a non-production branch where possible, and deploy explicitly to the intended Supabase project. Do not deploy an older snapshot over the active function.
+The active deployed function is version 33 and currently has `verify_jwt = false`. This directory is a source mirror, not a deploy action. After changing any file here, review the diff, test it against a non-production branch where possible, and deploy explicitly to the intended Supabase project. Do not deploy an older snapshot over the active function.
+
+## v33 cart variant update
+
+Active product variants are included in product payloads. Cart lines persist the selected `variantId`, and the API validates the selection and current stock before accepting the line. This connects the existing checkout variant stock decrement to the selected option without introducing a second database or a second session system.
