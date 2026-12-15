@@ -35,3 +35,15 @@ The bucket inventory is in `database-inventory.json`. The `payment-proofs` bucke
 ## Source-of-truth boundaries
 
 The Floot project remains the source of truth for the storefront and web UI. The Android repository continues to package a Capacitor shell that loads the published web app. This repository now mirrors the live Supabase Edge Function and generated public database types, but the existing partial `floot-source-snapshot/` is not yet a complete export of every Floot page, component, helper, endpoint and style.
+
+
+## Detailed schema snapshots added (2026-12-16)
+
+The following files are also committed:
+
+- `database-schema-catalog.json`: catalog of 50 public relations (48 base tables and 2 views), 461 base-table columns, 285 constraints, 194 indexes, 96 RLS policies, 59 triggers, 215 public/private routines and 2 views.
+- `snapshots/public-tables-schema.sql`: public table, column, sequence, constraint and index DDL snapshot.
+- `snapshots/public-security-views-triggers.sql`: RLS enablement, policy, view and trigger DDL snapshot.
+- `routines/database-routines-001-100.sql`, `101-200.sql`, and `201-215.sql`: source text for all 215 functions read from the live PostgreSQL catalog.
+
+The SQL files are documentation/reconstruction sources, not a ready-to-run migration chain. They may rely on Supabase-managed schemas/roles/extensions and on one another. Test on a separate empty Supabase project/branch and reconcile dependencies, grants, storage configuration and Auth settings before any restore. Never run these snapshots against the existing populated production database.
