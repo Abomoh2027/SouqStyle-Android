@@ -1,0 +1,432 @@
+// Public + customer routes: auth, products, cart, favorites, reviews, notifications.
+import { eq, and, desc, inArray } from "npm:drizzle-orm@0.45.2";
+import { randomUUID } from "node:crypto";
+import { db } from "./db.ts";
+import * as s from "./schema.ts";
+import {
+  json, fail, readBody, tokenOf, currentUser, createSession, destroySession, createProfile, audit, notify,
+  getPermissions, hasPerm, isPlatform, publicUser, verifyPassword, hashPassword, dummyPasswordWork,
+  clientIp, loginRetryAfter, recordLoginFailure, clearLoginFailures, LOGIN_LIMIT_PER_EMAIL, LOGIN_LIMIT_PER_IP, enrichProducts, DEMO_EMAILS,
+  defaultSlugForMain, slugsForMain,
+} from "./core.ts";
+
+const COLORS = ["#9D2C4A", "#0F766E", "#B45309", "#0369A1", "#BE185D", "#7C3AED", "#111827"];
+
+const PRODUCT_TYPE_IDS = ["clothing", "shoes", "bags", "accessories", "perfumes", "beauty", "skincare", "haircare", "beauty_tools"];
+
+function resolveProductType(explicit: unknown, categorySlug: string, mainCategory: string): string | null {
+  const requested = String(explicit || "").trim().toLowerCase();
+  if (requested) return PRODUCT_TYPE_IDS.includes(requested) ? requested : null;
+
+  const slug = String(categorySlug || "").trim().toLowerCase();
+  if (slug === "perfumes" || /perfume|fragrance|عطر/.test(slug)) return "perfumes";
+  if (slug === "makeup" || /makeup|cosmetic/.test(slug)) return "beauty";
+  if (slug === "skincare" || /skin-care/.test(slug)) return "skincare";
+  if (slug === "haircare" || /hair-care/.test(slug)) return "haircare";
+  if (slug === "health-beauty") return "beauty_tools";
+  if (/shoe|slipper/.test(slug)) return "shoes";
+  if (/bag|wallet|backpack|handbag/.test(slug)) return "bags";
+  if (/accessor|watch/.test(slug)) return "accessories";
+
+  const main = String(mainCategory || "").trim().toLowerCase();
+  if (main === "shoes") return "shoes";
+  if (main === "bags") return "bags";
+  if (main === "accessories") return "accessories";
+  if (main === "cosmetics") return "beauty_tools";
+  if (main === "clothes" || main === "clothing") return "clothing";
+  return null;
+}
+
+/* ======================= auth ======================= */
+export async function authRoute(req: Request): Promise<Response> {
+  if (req.method === "GET") {
+    const user = await currentUser(req);
+    if (!user) return json({ user: null });
+    return json({ user: await publicUser(user, await getPermissions(user)) });
+  }
+  if (req.method !== "POST") return fail("الطريقة غير مدعومة", 405);
+
+  const body = await readBody(req);
+  const action = String(body.action || "");
+
+  if (action === "logout") {
+    await destroySession(tokenOf(req));
+    return json({ ok: true });
+  }
+
+  if (DEMO_EMAILS[action]) {
+    // Privileged demo accounts (merchant / admin / developer) are disabled unless explicitly enabled by a secret.
+    if (action !== "demo" && Deno.env.get("ALLOW_PRIVILEGED_DEMO") !== "true") {
+      return fail("حسابات العرض الإدارية معطّلة", 403);
+    }
+    const [user] = await db.select().from(s.profiles).where(eq(s.profiles.email, DEMO_EMAILS[action])).limit(1);
+    if (!user) return fail("تعذّر تجهيز الحساب التجريبي", 500);
+    const token = await createSession(user.id);
+    await audit(user.id, "auth.demo_login", "profile", user.id, { role: user.role });
+    return json({ user: await publicUser(user, await getPermissions(user)), token });
+  }
+
+  if (action === "signup") {
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const wantSeller = body.role === "seller" || body.role === "merchant";
+    if (!name || !email.includes("@") || password.length < 6) {
+      return fail("أدخل الاسم وبريداً صحيحاً وكلمة مرور من 6 أحرف على الأقل");
+    }
+    const existing = await db.select({ id: s.profiles.id }).from(s.profiles).where(eq(s.profiles.email, email)).limit(1);
+    if (existing.length) return fail("يوجد حساب بهذا البريد مسبقاً. جرّب تسجيل الدخول", 409);
+
+    const user = await createProfile({
+      name, email, password, phone: String(body.phone || ""),
+      role: wantSeller ? "merchant" : "customer",
+      accountType: wantSeller ? "merchant" : "individual",
+      accountStatus: wantSeller ? "pending" : "active",
+      avatarColor: COLORS[Math.floor(Math.random() * COLORS.length)],
+    });
+
+    if (wantSeller) {
+      const storeName = String(body.storeName || "").trim() || `${name} ستور`;
+      const [ws] = await db.insert(s.workspaces).values({
+        name: storeName, slug: "store-" + user.id.slice(0, 8), workspaceType: "store", status: "pending",
+        ownerUserId: user.id, commissionPercent: 1, metadata: { desc: "متجر جديد بانتظار الاعتماد" },
+      }).returning();
+      await db.update(s.profiles).set({ primaryWorkspaceId: ws.id }).where(eq(s.profiles.id, user.id));
+      await db.insert(s.workspaceMembers).values({ workspaceId: ws.id, userId: user.id, memberRole: "owner", status: "pending", invitedBy: user.id });
+      await db.insert(s.accountRequests).values({
+        userId: user.id, requestedRole: "merchant", workspaceId: ws.id, fullName: name, phone: String(body.phone || ""),
+        note: "طلب فتح متجر جديد — بانتظار اعتماد مدير النظام لبدء فترة التجربة (30 يوماً بدون عمولة)",
+      });
+      await audit(user.id, "merchant.requested", "workspace", ws.id, { storeName });
+    }
+
+    const token = await createSession(user.id);
+    const [fresh] = await db.select().from(s.profiles).where(eq(s.profiles.id, user.id)).limit(1);
+    const u = fresh || user;
+    return json({ user: await publicUser(u, await getPermissions(u)), token });
+  }
+
+  if (action === "login") {
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 254);
+    const password = String(body.password || "").slice(0, 200);
+    const emailKey = "e:" + email;
+    const ipKey = "i:" + clientIp(req);
+    const wait = Math.max(await loginRetryAfter(emailKey, LOGIN_LIMIT_PER_EMAIL), await loginRetryAfter(ipKey, LOGIN_LIMIT_PER_IP));
+    if (wait > 0) {
+      const res = fail(`محاولات دخول كثيرة. أعد المحاولة بعد ${Math.ceil(wait / 60)} دقيقة`, 429);
+      res.headers.set("Retry-After", String(wait));
+      return res;
+    }
+    const [user] = await db.select().from(s.profiles).where(eq(s.profiles.email, email)).limit(1);
+    if (!user) await dummyPasswordWork(password);
+    const check = await verifyPassword(password, user?.passwordHash);
+    if (!user || !check.ok) {
+      await Promise.all([recordLoginFailure(emailKey), recordLoginFailure(ipKey)]);
+      return fail("البريد أو كلمة المرور غير صحيحة. جرّب الحسابات التجريبية بالأسفل", 401);
+    }
+    await clearLoginFailures(emailKey);
+    if (check.needsUpgrade) {
+      // transparent upgrade: legacy SHA-256 (or lower iteration count) -> current PBKDF2 hash
+      await db.update(s.profiles).set({ passwordHash: await hashPassword(password) }).where(eq(s.profiles.id, user.id));
+    }
+    if (user.accountStatus === "suspended" || user.accountStatus === "deleted") {
+      return fail("هذا الحساب موقوف مؤقتاً. تواصل مع إدارة أناقة", 403);
+    }
+    const token = await createSession(user.id);
+    await audit(user.id, "auth.login", "profile", user.id, { role: user.role });
+    return json({ user: await publicUser(user, await getPermissions(user)), token });
+  }
+
+  return fail("إجراء غير معروف", 400);
+}
+
+/* ======================= products ======================= */
+export async function productsRoute(req: Request, url: URL): Promise<Response> {
+  if (req.method === "GET") {
+    const id = url.searchParams.get("id");
+    const storeSlug = url.searchParams.get("store");
+    const mainCat = url.searchParams.get("main");
+
+    if (id) {
+      const rows = await db.select().from(s.products).where(eq(s.products.id, id)).limit(1);
+      if (!rows[0]) return fail("المنتج غير موجود", 404);
+      const revs = await db.select().from(s.reviews).where(eq(s.reviews.productId, id)).orderBy(desc(s.reviews.createdAt));
+      const reviewerIds = [...new Set(revs.map((r) => r.userId).filter(Boolean))] as string[];
+      const reviewers = reviewerIds.length ? await db.select().from(s.profiles).where(inArray(s.profiles.id, reviewerIds)) : [];
+      const nameOf = new Map(reviewers.map((p) => [p.id, p.displayName]));
+      const [mapped] = await enrichProducts(rows);
+      return json({
+        product: mapped,
+        reviews: revs.map((r) => ({
+          id: r.id, userName: nameOf.get(r.userId as string) || "عميلة", rating: r.rating, comment: r.reviewText, createdAt: r.createdAt,
+        })),
+      });
+    }
+
+    let rows = await db.select().from(s.products).where(eq(s.products.isPublished, true)).orderBy(desc(s.products.createdAt));
+    if (storeSlug) {
+      const [ws] = await db.select().from(s.workspaces).where(eq(s.workspaces.slug, storeSlug)).limit(1);
+      if (ws) rows = rows.filter((r) => r.storeId === ws.id);
+    }
+    if (mainCat && mainCat !== "all") {
+      const slugs = slugsForMain(mainCat);
+      const cats = slugs.length ? await db.select().from(s.categories).where(inArray(s.categories.slug, slugs)) : [];
+      const ids = new Set(cats.map((c) => c.id));
+      rows = rows.filter((r) => ids.has(r.categoryId));
+    }
+    const products = await enrichProducts(rows);
+    const stores = await db.select().from(s.workspaces).where(eq(s.workspaces.status, "active")).orderBy(desc(s.workspaces.createdAt));
+    return json({
+      products,
+      stores: stores.map((w) => ({
+        id: w.id, name: w.name, slug: w.slug, city: w.city || "", logoUrl: w.logoUrl || "", coverUrl: w.coverUrl || "", trialEndsAt: w.trialEndsAt,
+      })),
+    });
+  }
+
+  const user = await currentUser(req);
+  if (!user) return fail("سجّل الدخول أولاً", 401);
+  const b = await readBody(req);
+
+  if (req.method === "POST") {
+    const perms = await getPermissions(user);
+    let storeId: string | null = null;
+    if (isPlatform(user) && b.storeId) storeId = b.storeId;
+    else if (user.primaryWorkspaceId) storeId = user.primaryWorkspaceId;
+    else if (perms.memberships[0]) storeId = perms.memberships[0].workspaceId;
+    if (!storeId) return fail("لا يوجد متجر مرتبط بحسابك بعد. اطلب فتح متجر من صفحة البيع وسيعتمده مدير النظام", 403);
+    if (!isPlatform(user) && !hasPerm(perms, "products.manage", storeId)) {
+      return fail("ليس لديك صلاحية إدارة المنتجات في هذا المتجر", 403);
+    }
+    const [ws] = await db.select().from(s.workspaces).where(eq(s.workspaces.id, storeId)).limit(1);
+    if (!ws) return fail("المتجر غير موجود", 404);
+    if (ws.status !== "active" && !isPlatform(user)) return fail("متجرك بانتظار اعتماد مدير النظام قبل نشر المنتجات", 403);
+    if (!String(b.title || "").trim()) return fail("أدخل اسم المنتج");
+    const price = parseInt(b.price);
+    if (!price || price <= 0) return fail("أدخل سعراً صحيحاً بالريال اليمني");
+
+    const main = String(b.category || "clothes");
+    const catSlug = String(b.categorySlug || defaultSlugForMain(main));
+    const productType = resolveProductType(b.productType, catSlug, main);
+    if (b.productType && !productType) return fail("نوع المنتج غير مدعوم. اختر نوعاً من التصنيفات المتاحة.");
+    let [cat] = await db.select().from(s.categories).where(eq(s.categories.slug, catSlug)).limit(1);
+    if (!cat) {
+      [cat] = await db.insert(s.categories).values({ slug: catSlug, nameAr: String(b.title).slice(0, 30), isActive: true }).returning();
+    }
+    const [row] = await db.insert(s.products).values({
+      slug: "anqah-" + randomUUID().slice(0, 8),
+      nameAr: String(b.title).trim(),
+      descriptionAr: String(b.description || ""),
+      categoryId: cat.id,
+      storeId,
+      brand: String(b.brand || ws.name),
+      productType,
+      priceYer: price,
+      compareAtPriceYer: b.oldPrice ? parseInt(b.oldPrice) : null,
+      images: [String(b.imageUrl || "").trim() || "https://images.pexels.com/photos/13343424/pexels-photo-13343424.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"],
+      stockQuantity: Math.max(0, parseInt(b.stock) || 0),
+      averageRating: 4.5,
+      reviewCount: 0,
+      salesCount: 0,
+      colors: String(b.colors || "أسود,أبيض"),
+      sizes: String(b.sizes || ""),
+      isFeatured: !!b.isFeatured,
+      isPublished: true,
+    }).returning();
+    await audit(user.id, "product.created", "product", row.id, { title: row.nameAr, storeId }, storeId);
+    const [mapped] = await enrichProducts([row]);
+    return json({ product: mapped });
+  }
+
+  if (req.method === "PATCH") {
+    if (!b.id) return fail("Missing id");
+    const [existing] = await db.select().from(s.products).where(eq(s.products.id, b.id)).limit(1);
+    if (!existing) return fail("المنتج غير موجود", 404);
+    const perms = await getPermissions(user);
+    const canManage = isPlatform(user) || hasPerm(perms, "products.manage", existing.storeId) || hasPerm(perms, "inventory.manage", existing.storeId);
+    if (!canManage) return fail("ليس لديك صلاحية تعديل هذا المنتج", 403);
+
+    const patch: any = { updatedAt: new Date() };
+    if (b.title !== undefined) patch.nameAr = String(b.title).trim();
+    if (b.description !== undefined) patch.descriptionAr = String(b.description);
+    if (b.price !== undefined) patch.priceYer = parseInt(b.price);
+    if ("oldPrice" in b) patch.compareAtPriceYer = b.oldPrice ? parseInt(b.oldPrice) : null;
+    if (b.stock !== undefined) patch.stockQuantity = Math.max(0, parseInt(b.stock) || 0);
+    if (b.imageUrl) patch.images = [String(b.imageUrl)];
+    if (b.colors !== undefined) patch.colors = String(b.colors);
+    if (b.sizes !== undefined) patch.sizes = String(b.sizes);
+    if (b.brand !== undefined) patch.brand = String(b.brand);
+    if (b.isFeatured !== undefined) patch.isFeatured = !!b.isFeatured;
+    if (b.isPublished !== undefined) patch.isPublished = !!b.isPublished;
+    const [currentCategory] = await db.select().from(s.categories).where(eq(s.categories.id, existing.categoryId)).limit(1);
+    let targetCategorySlug = currentCategory?.slug || "";
+    const categoryWasChanged = b.category !== undefined || b.categorySlug !== undefined;
+    if (categoryWasChanged) {
+      const requestedMain = String(b.category || "");
+      const requestedSlug = String(b.categorySlug || (requestedMain ? defaultSlugForMain(requestedMain) : targetCategorySlug));
+      const [cat] = await db.select().from(s.categories).where(eq(s.categories.slug, requestedSlug)).limit(1);
+      if (!cat) return fail("التصنيف المحدد غير موجود", 404);
+      patch.categoryId = cat.id;
+      targetCategorySlug = cat.slug;
+    }
+    if (b.productType !== undefined || categoryWasChanged) {
+      const inferredType = resolveProductType(b.productType, targetCategorySlug, String(b.category || ""));
+      if (b.productType && !inferredType) return fail("نوع المنتج غير مدعوم. اختر نوعاً من التصنيفات المتاحة.");
+      patch.productType = inferredType;
+    }
+    const [row] = await db.update(s.products).set(patch).where(eq(s.products.id, b.id)).returning();
+    await audit(user.id, "product.updated", "product", row.id, { patch }, existing.storeId);
+    const [mapped] = await enrichProducts([row]);
+    return json({ product: mapped });
+  }
+
+  if (req.method === "DELETE") {
+    const [existing] = await db.select().from(s.products).where(eq(s.products.id, b.id)).limit(1);
+    if (!existing) return fail("المنتج غير موجود", 404);
+    const perms = await getPermissions(user);
+    if (!(isPlatform(user) || hasPerm(perms, "products.manage", existing.storeId))) return fail("ليس لديك صلاحية حذف هذا المنتج", 403);
+    await db.delete(s.products).where(eq(s.products.id, b.id));
+    await audit(user.id, "product.deleted", "product", b.id, { title: existing.nameAr }, existing.storeId);
+    return json({ ok: true });
+  }
+
+  return fail("الطريقة غير مدعومة", 405);
+}
+
+/* ======================= cart ======================= */
+async function loadCart(userId: string) {
+  const items = await db.select().from(s.cartItems).where(eq(s.cartItems.userId, userId));
+  const enriched: any[] = [];
+  if (items.length) {
+    const pids = [...new Set(items.map((i) => i.productId))];
+    const prods = await db.select().from(s.products).where(inArray(s.products.id, pids));
+    const catIds = [...new Set(prods.map((p) => p.categoryId))];
+    const storeIds = [...new Set(prods.map((p) => p.storeId))];
+    const cats = catIds.length ? await db.select().from(s.categories).where(inArray(s.categories.id, catIds)) : [];
+    const stores = storeIds.length ? await db.select().from(s.workspaces).where(inArray(s.workspaces.id, storeIds)) : [];
+    const sMap = new Map(stores.map((x) => [x.id, x]));
+    const cMap = new Map(cats.map((x) => [x.id, x]));
+    const pMap = new Map(prods.map((p) => [p.id, p]));
+    const { mapProduct } = await import("./core.ts");
+    for (const it of items) {
+      const p = pMap.get(it.productId);
+      if (!p) continue;
+      enriched.push({
+        id: it.id, quantity: it.quantity, size: it.sizeLabel || "", color: it.colorLabel || "",
+        product: mapProduct(p, sMap.get(p.storeId), cMap.get(p.categoryId)?.slug),
+      });
+    }
+  }
+  const favs = await db.select({ productId: s.favorites.productId }).from(s.favorites).where(eq(s.favorites.userId, userId));
+  return { cart: enriched, favoriteIds: favs.map((f) => f.productId) };
+}
+
+export async function cartRoute(req: Request): Promise<Response> {
+  const user = await currentUser(req);
+  if (req.method === "GET") {
+    if (!user) return json({ cart: [], favoriteIds: [] });
+    return json(await loadCart(user.id));
+  }
+  if (!user) return fail("سجّل الدخول أولاً", 401);
+  const b = await readBody(req);
+
+  if (req.method === "POST") {
+    if (!b.productId) return fail("Missing productId");
+    const qty = Math.max(1, parseInt(b.quantity) || 1);
+    const size = String(b.size || "");
+    const color = String(b.color || "");
+    const [existing] = await db.select().from(s.cartItems).where(and(
+      eq(s.cartItems.userId, user.id), eq(s.cartItems.productId, b.productId),
+      eq(s.cartItems.sizeLabel, size), eq(s.cartItems.colorLabel, color),
+    )).limit(1);
+    if (existing) {
+      await db.update(s.cartItems).set({ quantity: existing.quantity + qty, updatedAt: new Date() }).where(eq(s.cartItems.id, existing.id));
+    } else {
+      await db.insert(s.cartItems).values({ userId: user.id, productId: b.productId, quantity: qty, sizeLabel: size, colorLabel: color });
+    }
+    return json(await loadCart(user.id));
+  }
+
+  if (req.method === "PATCH") {
+    const qty = parseInt(b.quantity);
+    if (!b.id || isNaN(qty)) return fail("بيانات غير صحيحة");
+    if (qty <= 0) await db.delete(s.cartItems).where(and(eq(s.cartItems.id, b.id), eq(s.cartItems.userId, user.id)));
+    else await db.update(s.cartItems).set({ quantity: qty, updatedAt: new Date() }).where(and(eq(s.cartItems.id, b.id), eq(s.cartItems.userId, user.id)));
+    return json(await loadCart(user.id));
+  }
+
+  if (req.method === "DELETE") {
+    if (b.id) await db.delete(s.cartItems).where(and(eq(s.cartItems.id, b.id), eq(s.cartItems.userId, user.id)));
+    else if (b.clear) await db.delete(s.cartItems).where(eq(s.cartItems.userId, user.id));
+    return json(await loadCart(user.id));
+  }
+
+  return fail("الطريقة غير مدعومة", 405);
+}
+
+/* ======================= favorites ======================= */
+export async function favoritesRoute(req: Request): Promise<Response> {
+  const user = await currentUser(req);
+  if (req.method === "GET") {
+    if (!user) return json({ favoriteIds: [] });
+    const rows = await db.select({ productId: s.favorites.productId }).from(s.favorites).where(eq(s.favorites.userId, user.id));
+    return json({ favoriteIds: rows.map((r) => r.productId) });
+  }
+  if (req.method === "POST") {
+    if (!user) return fail("سجّل الدخول أولاً لحفظ المفضلة", 401);
+    const b = await readBody(req);
+    const [existing] = await db.select().from(s.favorites).where(and(eq(s.favorites.userId, user.id), eq(s.favorites.productId, b.productId))).limit(1);
+    if (existing) await db.delete(s.favorites).where(and(eq(s.favorites.userId, user.id), eq(s.favorites.productId, b.productId)));
+    else await db.insert(s.favorites).values({ userId: user.id, productId: b.productId });
+    const rows = await db.select({ productId: s.favorites.productId }).from(s.favorites).where(eq(s.favorites.userId, user.id));
+    return json({ favoriteIds: rows.map((r) => r.productId) });
+  }
+  return fail("الطريقة غير مدعومة", 405);
+}
+
+/* ======================= reviews ======================= */
+export async function reviewsRoute(req: Request): Promise<Response> {
+  const user = await currentUser(req);
+  if (!user) return fail("سجّل الدخول أولاً لإضافة تقييم", 401);
+  const b = await readBody(req);
+
+  if (req.method === "POST") {
+    const rating = Math.min(5, Math.max(1, parseInt(b.rating) || 5));
+    if (!b.productId || !String(b.comment || "").trim()) return fail("اكتب تعليقك أولاً");
+    const [row] = await db.insert(s.reviews).values({ productId: b.productId, userId: user.id, rating, reviewText: String(b.comment).trim(), isPublished: true }).returning();
+    const all = await db.select().from(s.reviews).where(eq(s.reviews.productId, b.productId));
+    if (all.length) {
+      const avg = all.reduce((sum, r) => sum + r.rating, 0) / all.length;
+      await db.update(s.products).set({ averageRating: Math.round(avg * 10) / 10, reviewCount: all.length }).where(eq(s.products.id, b.productId));
+    }
+    return json({ review: { id: row.id, userName: user.displayName || "عميلة", rating: row.rating, comment: row.reviewText, createdAt: row.createdAt } });
+  }
+
+  if (req.method === "DELETE") {
+    const [r] = await db.select().from(s.reviews).where(eq(s.reviews.id, b.id)).limit(1);
+    if (!r) return fail("التقييم غير موجود", 404);
+    if (r.userId !== user.id && !isPlatform(user)) return fail("يمكنك حذف تقييمك فقط", 403);
+    await db.delete(s.reviews).where(eq(s.reviews.id, b.id));
+    return json({ ok: true });
+  }
+
+  return fail("الطريقة غير مدعومة", 405);
+}
+
+/* ======================= notifications ======================= */
+export async function notificationsRoute(req: Request): Promise<Response> {
+  const user = await currentUser(req);
+  if (req.method === "GET") {
+    if (!user) return json({ notifications: [], unread: 0 });
+    const rows = await db.select().from(s.notifications).where(eq(s.notifications.userId, user.id)).orderBy(desc(s.notifications.createdAt)).limit(50);
+    return json({ notifications: rows, unread: rows.filter((r) => !r.isRead).length });
+  }
+  if (req.method === "PATCH") {
+    if (!user) return fail("غير مصرّح", 401);
+    const b = await readBody(req);
+    if (b.id) await db.update(s.notifications).set({ isRead: true }).where(and(eq(s.notifications.id, b.id), eq(s.notifications.userId, user.id)));
+    else await db.update(s.notifications).set({ isRead: true }).where(eq(s.notifications.userId, user.id));
+    return json({ ok: true });
+  }
+  return fail("الطريقة غير مدعومة", 405);
+}

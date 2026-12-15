@@ -1,0 +1,519 @@
+// Shared helpers: JSON/CORS, sessions, permissions, catalog mapping, audit and notifications.
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { eq, and, inArray, sql } from "npm:drizzle-orm@0.45.2";
+import { db } from "./db.ts";
+import * as s from "./schema.ts";
+
+export const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, x-anqah-token, authorization, apikey, x-client-info",
+  "Access-Control-Max-Age": "86400",
+};
+
+export function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+export function fail(message: string, status = 400): Response {
+  return json({ error: message }, status);
+}
+
+export async function readBody(req: Request): Promise<any> {
+  try {
+    return await req.json();
+  } catch {
+    return {};
+  }
+}
+
+export const FALLBACK_IMG = "https://images.pexels.com/photos/13343424/pexels-photo-13343424.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940";
+
+export const DEMO_EMAILS: Record<string, string> = {
+  demo: "demo@anqah.store",
+  demoSeller: "merchant@anqah.store",
+  demoAdmin: "admin@anqah.store",
+  demoDeveloper: "developer@anqah.store",
+};
+
+export const STAFF_ROLES = ["sales_manager", "sales_employee", "marketing_manager", "marketing_employee"];
+export const WORKSPACE_CODES = [
+  "workspace.view", "products.view", "products.manage", "orders.view", "orders.manage",
+  "inventory.view", "inventory.manage", "offers.view", "offers.manage", "reports.view", "settings.manage", "team.manage",
+];
+export const PLATFORM_CODES = [
+  "platform.users.manage", "platform.merchants.approve", "platform.commissions.view", "platform.settings.manage",
+  "platform.audit.view", "stores.view_all", "orders.view_all", "products.moderate",
+];
+export const ALL_CODES = [...WORKSPACE_CODES, ...PLATFORM_CODES];
+export const ORDER_STATUS_IDS = ["awaiting_confirmation", "confirmed", "preparing", "shipped", "delivered", "cancelled"];
+export const ORDER_LABELS: Record<string, string> = {
+  awaiting_confirmation: "قيد الانتظار", confirmed: "تم التأكيد", preparing: "جارٍ التجهيز",
+  shipped: "تم الشحن", delivered: "تم التوصيل", cancelled: "ملغي",
+};
+export const FREE_SHIPPING_DEFAULT = 8000;
+export const SHIPPING_FEE_DEFAULT = 1500;
+
+const SLUG_TO_MAIN: Record<string, string> = {
+  "women-dresses": "clothes", "abayas": "clothes", "abayas-coats": "clothes", "women-tops": "clothes",
+  "women-sets": "clothes", "women-special": "clothes", "women-skirts": "clothes", "women-robes": "clothes",
+  "women-pajamas": "clothes", "women": "clothes", "women-knitwear": "clothes", "men-shirts": "clothes",
+  "men-trousers": "clothes", "men-jackets": "clothes", "men-coats": "clothes", "men-knitwear": "clothes",
+  "men-pajamas": "clothes", "men-shawls": "clothes", "men-underwear": "clothes", "traditional-clothing": "clothes",
+  "girls-clothing": "clothes", "boys-clothing": "clothes", "children": "clothes", "newborn-clothing": "clothes",
+  "men": "clothes",
+  "shoes": "shoes", "women-shoes": "shoes", "men-shoes": "shoes", "boys-shoes": "shoes", "girls-shoes": "shoes", "slippers": "shoes",
+  "bags": "bags", "handbags": "bags", "shoulder-bags": "bags", "backpacks": "bags", "belt-bags": "bags",
+  "bag-deals": "bags", "women-wallets": "bags",
+  "health-beauty": "cosmetics", "perfumes": "cosmetics", "makeup": "cosmetics", "skincare": "cosmetics", "haircare": "cosmetics",
+  "accessories": "accessories", "accessory-watches": "accessories", "watches": "accessories",
+};
+const DEFAULT_SLUG: Record<string, string> = {
+  clothes: "women-dresses", shoes: "shoes", bags: "handbags", cosmetics: "health-beauty", accessories: "accessories",
+};
+
+export function mainCategoryOfSlug(slug?: string | null): string {
+  if (!slug) return "clothes";
+  return SLUG_TO_MAIN[slug] || "clothes";
+}
+export function slugsForMain(id: string): string[] {
+  return Object.entries(SLUG_TO_MAIN).filter(([, v]) => v === id).map(([k]) => k);
+}
+export function defaultSlugForMain(id: string): string {
+  return DEFAULT_SLUG[id] || "women-dresses";
+}
+
+export const isDeveloper = (u: any) => u?.role === "developer";
+export const isAdmin = (u: any) => u?.role === "admin" || u?.role === "system_admin";
+export const isPlatform = (u: any) => isDeveloper(u) || isAdmin(u);
+
+/* ---------------- passwords (PBKDF2-SHA256 + per-user salt) ----------------
+ * Stored format:  pbkdf2$<iterations>$<salt b64>$<hash b64>
+ * Legacy format:  64 hex chars (unsalted SHA-256 with static prefix) — still accepted at login,
+ * then transparently upgraded to the new format after a successful sign-in.            */
+const PBKDF2_ITERATIONS = 310_000;
+const enc = new TextEncoder();
+const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function pbkdf2(pw: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
+  return new Uint8Array(bits);
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+export function legacyHashPassword(pw: string): string {
+  return createHash("sha256").update("anqah::" + pw).digest("hex");
+}
+
+export async function hashPassword(pw: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(pw, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${b64(salt)}$${b64(hash)}`;
+}
+
+export async function verifyPassword(pw: string, stored: string | null | undefined): Promise<{ ok: boolean; needsUpgrade: boolean }> {
+  if (!stored) return { ok: false, needsUpgrade: false };
+  if (stored.startsWith("pbkdf2$")) {
+    const [, itStr, saltB64, hashB64] = stored.split("$");
+    const iterations = Number(itStr);
+    if (!iterations || !saltB64 || !hashB64) return { ok: false, needsUpgrade: false };
+    const calc = await pbkdf2(pw, unb64(saltB64), iterations);
+    return { ok: timingSafeEqual(calc, unb64(hashB64)), needsUpgrade: iterations < PBKDF2_ITERATIONS };
+  }
+  // legacy SHA-256
+  const ok = timingSafeEqual(enc.encode(legacyHashPassword(pw)), enc.encode(stored));
+  return { ok, needsUpgrade: ok };
+}
+
+/* Spent on unknown e-mails so response time does not reveal which accounts exist. */
+export async function dummyPasswordWork(pw: string): Promise<void> {
+  await pbkdf2(pw, new Uint8Array(16), PBKDF2_ITERATIONS);
+}
+
+/* ---------------- login throttling (table: public.app_login_attempts) ---------------- */
+const LOGIN_WINDOW_MIN = 15;
+export const LOGIN_LIMIT_PER_EMAIL = 5;
+export const LOGIN_LIMIT_PER_IP = 30;
+
+export function clientIp(req: Request): string {
+  const xff = req.headers.get("x-forwarded-for") || "";
+  return (req.headers.get("cf-connecting-ip") || xff.split(",")[0] || "unknown").trim().slice(0, 64);
+}
+
+/** Returns seconds to wait (0 = allowed). Fails open if the table is unavailable. */
+export async function loginRetryAfter(key: string, limit: number): Promise<number> {
+  try {
+    const rows: any = await db.execute(sql`
+      select fails, extract(epoch from (window_start + (${LOGIN_WINDOW_MIN} || ' minutes')::interval - now()))::int as wait
+      from public.app_login_attempts where key = ${key}`);
+    const r = (rows.rows ?? rows)[0];
+    if (r && r.fails >= limit && r.wait > 0) return r.wait;
+  } catch (e) { console.error("loginRetryAfter", e); }
+  return 0;
+}
+
+export async function recordLoginFailure(key: string): Promise<void> {
+  try {
+    await db.execute(sql`
+      insert into public.app_login_attempts (key, fails, window_start) values (${key}, 1, now())
+      on conflict (key) do update set
+        fails = case when public.app_login_attempts.window_start < now() - (${LOGIN_WINDOW_MIN} || ' minutes')::interval
+                     then 1 else public.app_login_attempts.fails + 1 end,
+        window_start = case when public.app_login_attempts.window_start < now() - (${LOGIN_WINDOW_MIN} || ' minutes')::interval
+                     then now() else public.app_login_attempts.window_start end`);
+  } catch (e) { console.error("recordLoginFailure", e); }
+}
+
+export async function clearLoginFailures(key: string): Promise<void> {
+  try { await db.execute(sql`delete from public.app_login_attempts where key = ${key}`); }
+  catch (e) { console.error("clearLoginFailures", e); }
+}
+
+/* ---------------- sessions ---------------- */
+export function tokenOf(req: Request): string {
+  const raw = req.headers.get("x-anqah-token") || req.headers.get("authorization") || "";
+  return raw.replace(/^Bearer\s+/i, "").trim();
+}
+
+function sessionTokenHash(token: string): string {
+  return "sha256:" + createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+export async function createSession(userId: string): Promise<string> {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 30 * 86400000);
+  // Only store a one-way hash of the 256-bit random bearer token.
+  await db.insert(s.appSessions).values({ userId, token: sessionTokenHash(token), expiresAt });
+  await db.update(s.profiles).set({ lastLoginAt: new Date(), updatedAt: new Date() }).where(eq(s.profiles.id, userId));
+  return token;
+}
+
+export async function destroySession(token: string): Promise<void> {
+  if (!token) return;
+  const hashedToken = sessionTokenHash(token);
+  // Delete both forms during the compatibility window for sessions created by older releases.
+  await db.delete(s.appSessions).where(eq(s.appSessions.token, hashedToken));
+  await db.delete(s.appSessions).where(eq(s.appSessions.token, token));
+}
+
+export async function currentUser(req: Request): Promise<any | null> {
+  const token = tokenOf(req);
+  if (!token) return null;
+
+  const hashedToken = sessionTokenHash(token);
+  let rows = await db
+    .select({ sessionId: s.appSessions.id, storedToken: s.appSessions.token, user: s.profiles, expiresAt: s.appSessions.expiresAt })
+    .from(s.appSessions)
+    .innerJoin(s.profiles, eq(s.appSessions.userId, s.profiles.id))
+    .where(eq(s.appSessions.token, hashedToken))
+    .limit(1);
+
+  if (!rows.length) {
+    // Backward-compatible lookup for sessions issued before token hashing was deployed.
+    rows = await db
+      .select({ sessionId: s.appSessions.id, storedToken: s.appSessions.token, user: s.profiles, expiresAt: s.appSessions.expiresAt })
+      .from(s.appSessions)
+      .innerJoin(s.profiles, eq(s.appSessions.userId, s.profiles.id))
+      .where(eq(s.appSessions.token, token))
+      .limit(1);
+
+    // Upgrade a valid legacy session in place without changing the token held by its device.
+    if (rows.length) {
+      await db.update(s.appSessions)
+        .set({ token: hashedToken })
+        .where(and(eq(s.appSessions.id, rows[0].sessionId), eq(s.appSessions.token, token)));
+    }
+  }
+
+  const row = rows[0];
+  if (!row || new Date(row.expiresAt) <= new Date()) return null;
+  if (row.user.accountStatus === "suspended" || row.user.accountStatus === "deleted") return null;
+  return row.user;
+}
+
+/* ---------------- permissions (inheritance) ---------------- */
+export async function getPermissions(user: any) {
+  const byWorkspace: Record<string, string[]> = {};
+  const memberships = await db
+    .select()
+    .from(s.workspaceMembers)
+    .where(and(eq(s.workspaceMembers.userId, user.id), eq(s.workspaceMembers.status, "active")));
+  const mems = memberships.map((m) => ({ id: m.id, workspaceId: m.workspaceId, memberRole: m.memberRole }));
+
+  if (isPlatform(user)) {
+    memberships.forEach((m) => { byWorkspace[m.workspaceId] = [...WORKSPACE_CODES]; });
+    const all = isDeveloper(user) ? [...ALL_CODES] : PLATFORM_CODES.filter((c) => c !== "platform.settings.manage");
+    return { all, byWorkspace, memberships: mems };
+  }
+
+  for (const m of memberships) {
+    let codes: string[];
+    if (m.memberRole === "owner") {
+      codes = [...WORKSPACE_CODES];
+    } else {
+      const base = await db.select().from(s.workspaceRolePermissions).where(eq(s.workspaceRolePermissions.memberRole, m.memberRole));
+      codes = base.map((b) => b.permissionCode);
+      const overrides = await db.select().from(s.workspaceMemberPermissions).where(eq(s.workspaceMemberPermissions.membershipId, m.id));
+      for (const o of overrides) {
+        if (o.allowed && !codes.includes(o.permissionCode)) codes.push(o.permissionCode);
+        if (!o.allowed) codes = codes.filter((c) => c !== o.permissionCode);
+      }
+    }
+    byWorkspace[m.workspaceId] = codes;
+  }
+  const all = [...new Set(Object.values(byWorkspace).flat())];
+  return { all, byWorkspace, memberships: mems };
+}
+
+export function hasPerm(perms: any, code: string, workspaceId?: string | null): boolean {
+  if (workspaceId && perms.byWorkspace[workspaceId]?.includes(code)) return true;
+  if (!workspaceId && perms.all.includes(code)) return true;
+  if (workspaceId && perms.all.includes(code) && PLATFORM_CODES.includes(code)) return true;
+  return false;
+}
+
+/* ---------------- audit & notifications ---------------- */
+export async function audit(
+  actorUserId: string | null,
+  action: string,
+  targetType?: string | null,
+  targetId?: string | null,
+  details?: unknown,
+  workspaceId?: string | null,
+): Promise<void> {
+  try {
+    await db.execute(sql`insert into audit_log(actor_user_id, workspace_id, action, target_type, target_id, details)
+      values (${actorUserId}, ${workspaceId ?? null}, ${action}, ${targetType ?? null}, ${targetId ?? null},
+      ${details ? JSON.stringify(details) : null}::jsonb)`);
+  } catch (e) {
+    console.error("audit failed", e);
+  }
+}
+
+export async function notify(userId: string, type: string, titleAr: string, bodyAr: string, targetType?: string, targetId?: string): Promise<void> {
+  try {
+    await db.insert(s.notifications).values({ userId, type, titleAr, bodyAr, targetType: targetType ?? null, targetId: targetId ?? null });
+  } catch (e) {
+    console.error("notify failed", e);
+  }
+}
+
+/* ---------------- settings & trial ---------------- */
+export function trialInfo(w: any) {
+  const startValue = w?.trialStartsAt || w?.trialStartedAt || null;
+  const start = startValue ? new Date(startValue) : null;
+  const end = w?.trialEndsAt ? new Date(w.trialEndsAt) : null;
+  const now = new Date();
+  const validStart = !!start && !Number.isNaN(start.getTime());
+  const validEnd = !!end && !Number.isNaN(end.getTime());
+  const inTrial = validStart && validEnd &&
+    start!.getTime() <= now.getTime() &&
+    end!.getTime() > now.getTime() &&
+    end!.getTime() > start!.getTime();
+  const daysLeft = validEnd ? Math.max(0, Math.ceil((end!.getTime() - now.getTime()) / 86400000)) : null;
+  return { inTrial, trialStartsAt: start, trialEndsAt: end, daysLeft, percent: Number(w?.commissionPercent ?? 1) };
+}
+
+export async function settingsMap(): Promise<Record<string, any>> {
+  const rows = await db.select().from(s.storeSettings);
+  const m: Record<string, any> = {};
+  rows.forEach((r) => { m[r.key] = r.value; });
+  return m;
+}
+
+export async function setSetting(key: string, value: unknown): Promise<void> {
+  const ex = await db.select().from(s.storeSettings).where(eq(s.storeSettings.key, key)).limit(1);
+  if (ex.length) await db.update(s.storeSettings).set({ value: value as any, updatedAt: new Date() }).where(eq(s.storeSettings.key, key));
+  else await db.insert(s.storeSettings).values({ key, value: value as any });
+}
+
+export async function getSetting(key: string, fallback: number): Promise<number> {
+  try {
+    const [r] = await db.select().from(s.storeSettings).where(eq(s.storeSettings.key, key)).limit(1);
+    const v: any = r?.value;
+    const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+    return isNaN(n) ? fallback : n;
+  } catch {
+    return fallback;
+  }
+}
+
+/* ---------------- Supabase Auth (admin) + profiles ---------------- */
+function sbBase(): string { return Deno.env.get("SUPABASE_URL") || ""; }
+function sbKey(): string { return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""; }
+
+export async function createSupabaseAuthUser(email: string, password: string, name: string): Promise<string | null> {
+  const base = sbBase(); const key = sbKey();
+  if (!base || !key) return null;
+  try {
+    const res = await fetch(`${base}/auth/v1/admin/users`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { display_name: name } }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.id || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateSupabaseAuthPassword(userId: string, password: string): Promise<void> {
+  const base = sbBase(); const key = sbKey();
+  if (!base || !key) return;
+  try {
+    await fetch(`${base}/auth/v1/admin/users/${userId}`, {
+      method: "PUT",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+  } catch (e) {
+    console.error("auth password sync failed", e);
+  }
+}
+
+export async function createProfile(input: {
+  name: string; email: string; password: string; phone?: string; role: string; accountType: string;
+  accountStatus?: string; avatarColor?: string; primaryWorkspaceId?: string | null; createdBy?: string | null;
+}) {
+  const authId = await createSupabaseAuthUser(input.email, input.password, input.name);
+  const id = authId || randomUUID();
+  const values = {
+    id,
+    displayName: input.name,
+    email: input.email.toLowerCase(),
+    phone: input.phone || null,
+    role: input.role,
+    accountType: input.accountType,
+    accountStatus: input.accountStatus || "active",
+    isVerified: true,
+    passwordHash: await hashPassword(input.password),
+    avatarColor: input.avatarColor || "#9D2C4A",
+    primaryWorkspaceId: input.primaryWorkspaceId || null,
+    createdBy: input.createdBy || null,
+    approvedAt: new Date(),
+    approvedBy: input.createdBy || null,
+  };
+  // An auth trigger may already have created an empty profile row — upsert fills it.
+  const [row] = await db.insert(s.profiles).values(values)
+    .onConflictDoUpdate({ target: s.profiles.id, set: { ...values, updatedAt: new Date() } })
+    .returning();
+  return row;
+}
+
+export async function publicUser(u: any, perms?: any) {
+  let storeName = "";
+  let memberRole: string | null = null;
+  const wsId = u.primaryWorkspaceId || perms?.memberships?.[0]?.workspaceId || null;
+  if (wsId) {
+    const [w] = await db.select().from(s.workspaces).where(eq(s.workspaces.id, wsId)).limit(1);
+    if (w) storeName = w.name;
+  }
+  const mem = perms?.memberships?.find((m: any) => m.workspaceId === wsId);
+  if (mem) memberRole = mem.memberRole;
+  return {
+    id: u.id,
+    name: u.displayName || "مستخدم",
+    email: u.email || "",
+    phone: u.phone || "",
+    role: u.role,
+    accountType: u.accountType,
+    accountStatus: u.accountStatus,
+    storeName,
+    avatarColor: u.avatarColor || "#9D2C4A",
+    primaryWorkspaceId: u.primaryWorkspaceId || wsId || "",
+    memberRole,
+    permissions: perms?.all || [],
+    mustChangePassword: !!u.mustChangePassword,
+  };
+}
+
+/* ---------------- catalog mapping ---------------- */
+export function mapProduct(p: any, store?: any, categorySlug?: string) {
+  const slug = categorySlug || p.categorySlug || "";
+  return {
+    id: p.id,
+    title: p.nameAr,
+    description: p.descriptionAr || "",
+    price: Number(p.priceYer),
+    oldPrice: p.compareAtPriceYer ? Number(p.compareAtPriceYer) : null,
+    imageUrl: (p.images && p.images[0]) || FALLBACK_IMG,
+    stock: p.stockQuantity,
+    rating: Number(p.averageRating || 0),
+    reviewCount: p.reviewCount || 0,
+    sales: p.salesCount || 0,
+    colors: p.colors || "",
+    sizes: p.sizes || "",
+    brand: p.brand || "",
+    productType: p.productType || null,
+    isFeatured: !!p.isFeatured,
+    isPublished: p.isPublished !== false,
+    category: mainCategoryOfSlug(slug),
+    categorySlug: slug,
+    categoryName: p.categoryNameAr || "",
+    storeId: p.storeId,
+    storeName: store?.name || p.storeName || "أناقة",
+    storeSlug: store?.slug || p.storeSlug || "",
+    storeCity: store?.city || "",
+    slug: p.slug,
+    createdAt: p.createdAt,
+  };
+}
+
+export async function enrichProducts(rows: any[]) {
+  if (!rows.length) return [];
+  const storeIds = [...new Set(rows.map((r) => r.storeId).filter(Boolean))] as string[];
+  const catIds = [...new Set(rows.map((r) => r.categoryId).filter(Boolean))] as string[];
+  const stores = storeIds.length ? await db.select().from(s.workspaces).where(inArray(s.workspaces.id, storeIds)) : [];
+  const cats = catIds.length ? await db.select().from(s.categories).where(inArray(s.categories.id, catIds)) : [];
+  const sMap = new Map(stores.map((x) => [x.id, x]));
+  const cMap = new Map(cats.map((x) => [x.id, x]));
+  return rows.map((r) => {
+    const cat = cMap.get(r.categoryId);
+    const p: any = mapProduct(r, sMap.get(r.storeId), cat?.slug);
+    p.categoryName = cat?.nameAr || "";
+    return p;
+  });
+}
+
+export function mapOrder(o: any, items: any[]) {
+  return {
+    id: o.id,
+    orderNumber: o.orderNumber,
+    total: Number(o.totalYer || 0),
+    subtotal: Number(o.subtotalYer || 0),
+    shipping: Number(o.shippingYer || 0),
+    discount: Number(o.discountYer || 0),
+    status: o.status,
+    paymentMethod: o.paymentMethod,
+    currency: o.currency || "YER",
+    storeId: o.storeId,
+    customerName: o.shippingAddress?.name || "",
+    phone: o.shippingAddress?.phone || "",
+    city: o.shippingAddress?.city || "",
+    address: o.shippingAddress?.address || "",
+    createdAt: o.createdAt,
+    items: items.map((it: any) => ({
+      id: it.id,
+      productId: it.productId,
+      title: it.productNameAr,
+      imageUrl: it.imageUrl || FALLBACK_IMG,
+      price: Number(it.unitPriceYer),
+      quantity: it.quantity,
+      size: it.variantLabel || "",
+      storeId: it.storeId,
+    })),
+  };
+}
