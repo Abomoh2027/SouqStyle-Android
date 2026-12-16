@@ -5,7 +5,7 @@
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
 - Edge Function: `anqah-api` — live deployment **version 38 (ACTIVE)**, source mirror synchronized 2026-12-17
-- Applied migration history: **86 records**, verified against the live Supabase migration list on 2026-12-16
+- Applied migration history: **86 records**, verified against the live Supabase migration list on 2026-12-17
 
 ## Repository contents
 
@@ -26,7 +26,7 @@
 - API v35 adds transactional product plus per-size/per-color variant creation (up to 100 combinations).
 - API v36 adds store-scoped stock adjustment through `public.adjust_workspace_inventory`, requiring `inventory.manage`. Movements and audit events are written by the existing database routine.
 - API v37 adds read-only `inventoryReport=1` for a store. It requires `inventory.view` and returns catalog stock versus aggregate branch stock via `public.inventory_discrepancies`; it never changes inventory.
-- The branch inventory movement trigger was corrected in migration 85. Existing rows are updated first, avoiding the previous negative-quantity CHECK/ON CONFLICT issue.
+- The branch inventory movement trigger was corrected in migration 84. Existing rows are updated first, avoiding the previous negative-quantity CHECK/ON CONFLICT issue.
 - Rollback QA passed for variant and general product stock +1/-1 adjustments, and rejected an overdraw without changing either catalog or branch balance.
 - The database's current inventory discrepancy report found 9 pre-existing records across four stores at the last check; all showed branch totals greater than catalog stock. These were not auto-reconciled.
 
