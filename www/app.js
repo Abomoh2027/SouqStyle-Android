@@ -375,8 +375,32 @@
   function renderSeller() {
     const products = state.products.filter((p) => !!state.user?.primaryWorkspaceId && p.storeId === state.user.primaryWorkspaceId);
     const canManage = state.user?.permissions?.includes("products.manage") || isDeveloper();
+    const canAdjustInventory = state.user?.permissions?.includes("inventory.manage") || isDeveloper();
     const productRows = products.length
-      ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج</th><th>السعر</th><th>المخزون</th><th>الخيارات النشطة</th><th>الحالة</th></tr></thead><tbody>${products.map((p) => `<tr><td>${esc(p.title)}</td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${Number(p.variants?.length || 0)}</td><td>${p.isPublished ? "منشور" : "مسودة"}</td></tr>`).join("")}</tbody></table></div>`
+      ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج / المتغير</th><th>السعر</th><th>الرصيد</th><th>الخيارات</th><th>الحالة / التسوية</th></tr></thead><tbody>${products.map((p) => {
+          const variants = Array.isArray(p.variants) && p.variants.length
+            ? p.variants
+            : [{ id: null, sizeLabel: "", colorLabel: "", stockQuantity: Number(p.stock || 0), isProductStock: true }];
+          const detailRows = variants.map((v) => {
+            const variantId = v.id || "";
+            const inputKey = variantId || p.id;
+            const qtyId = `inventory-qty-${inputKey}`;
+            const noteId = `inventory-note-${inputKey}`;
+            const label = v.isProductStock
+              ? "المخزون العام"
+              : [v.sizeLabel, v.colorLabel].filter(Boolean).join(" / ") || "متغير بدون تسمية";
+            const controls = canAdjustInventory
+              ? `<div class="inventory-adjust-controls">
+                   <input id="${esc(qtyId)}" type="number" min="1" max="10000" step="1" value="1" aria-label="كمية التعديل">
+                   <input id="${esc(noteId)}" type="text" maxlength="300" value="تسوية مخزون" aria-label="سبب التعديل">
+                   <button class="btn soft small" data-action="adjust-inventory" data-product-id="${esc(p.id)}" data-variant-id="${esc(variantId)}" data-sign="1" data-qty-id="${esc(qtyId)}" data-note-id="${esc(noteId)}">زيادة</button>
+                   <button class="btn small danger" data-action="adjust-inventory" data-product-id="${esc(p.id)}" data-variant-id="${esc(variantId)}" data-sign="-1" data-qty-id="${esc(qtyId)}" data-note-id="${esc(noteId)}">نقص</button>
+                 </div>`
+              : `<small class="muted">تتطلب صلاحية inventory.manage</small>`;
+            return `<tr class="variant-stock-row"><td>↳ ${esc(label)}</td><td>—</td><td><strong>${Number(v.stockQuantity || 0)}</strong></td><td>${v.sku ? `SKU: ${esc(v.sku)}` : "—"}</td><td>${controls}</td></tr>`;
+          }).join("");
+          return `<tr class="seller-product-row"><td><strong>${esc(p.title)}</strong></td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${variants.length === 1 && variants[0].isProductStock ? "مخزون عام" : Number(p.variants?.length || 0) + " متغير"}</td><td>${p.isPublished ? "منشور" : "مسودة"}</td></tr>${detailRows}`;
+        }).join("")}</tbody></table></div>`
       : `<div class="empty-state"><strong>لا توجد منتجات منشورة لهذا المتجر بعد</strong><p>ستظهر المنتجات هنا بعد حفظها ونشرها.</p></div>`;
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
@@ -608,6 +632,30 @@
         main.scrollIntoView({ behavior: "smooth" });
       }
       else if (action === "scroll-products") document.getElementById("products-section")?.scrollIntoView({ behavior: "smooth" });
+      else if (action === "adjust-inventory") {
+        const quantityInput = document.getElementById(target.dataset.qtyId);
+        const noteInput = document.getElementById(target.dataset.noteId);
+        const amount = Number(quantityInput?.value);
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > 10000) {
+          toast("أدخل كمية صحيحة بين 1 و10,000.", true);
+          return;
+        }
+        const delta = amount * (Number(target.dataset.sign) < 0 ? -1 : 1);
+        const productId = target.dataset.productId || "";
+        const variantId = target.dataset.variantId || null;
+        const note = String(noteInput?.value || "تسوية من مساحة المتجر").trim().slice(0, 300);
+        try {
+          const result = await api("/api/products", {
+            method: "PATCH",
+            body: { action: "adjustVariantStock", id: productId, variantId, delta, note },
+          });
+          await loadProducts();
+          render();
+          toast(`تم ${delta > 0 ? "زيادة" : "نقص"} المخزون. الرصيد الجديد: ${Number(result.stockQuantity)} قطعة.`);
+        } catch (error) {
+          renderStatusError(error);
+        }
+      }
       else if (action === "reload-seller") { await refreshOrders(true); render(); }
       else if (action === "reload-admin") { state.admin = await api("/api/admin"); render(); }
       else if (action === "retry") await openRoute(state.route);
