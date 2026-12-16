@@ -346,11 +346,21 @@
 
   function renderCart() {
     const items = currentCart();
-    if (!items.length) return `<div class="page-title"><span class="section-kicker">YOUR BAG</span><h1>سلة التسوق</h1></div><div class="empty-state"><div style="font-size:34px">▣</div><strong>سلتك فارغة حالياً</strong><p>تصفح المنتجات وأضف ما يناسبك إلى السلة.</p><button class="btn" data-route="home">ابدأ التسوق</button></div>`;
+    const pendingGuestItems = state.user ? state.guestCart : [];
+    if (!items.length && !pendingGuestItems.length) return `<div class="page-title"><span class="section-kicker">YOUR BAG</span><h1>سلة التسوق</h1></div><div class="empty-state"><div style="font-size:34px">▣</div><strong>سلتك فارغة حالياً</strong><p>تصفح المنتجات وأضف ما يناسبك إلى السلة.</p><button class="btn" data-route="home">ابدأ التسوق</button></div>`;
     const total = items.reduce((sum,item)=>sum+Number(item.product?.price||0)*Number(item.quantity||1),0);
-    return `<div class="page-title"><span class="section-kicker">YOUR BAG</span><h1>سلة التسوق</h1><p>${items.length} نوع من المنتجات في سلتك</p></div><div class="panel">${items.map((item)=>`<div class="cart-line"><img src="${esc(item.product?.imageUrl||"")}" alt=""><div><h3>${esc(item.product?.title||"منتج")}</h3><p>${esc(item.product?.storeName||"")}</p><p>${item.size?`المقاس: ${esc(item.size)} · `:""}${item.color?`اللون: ${esc(item.color)}`:""}</p><div class="qty-control"><button data-action="cart-qty" data-id="${esc(item.id||item.guestId)}" data-delta="-1">−</button><b>${Number(item.quantity||1)}</b><button data-action="cart-qty" data-id="${esc(item.id||item.guestId)}" data-delta="1">+</button><button class="text-link" data-action="cart-remove" data-id="${esc(item.id||item.guestId)}">إزالة</button></div></div><strong class="price">${money(Number(item.product?.price||0)*Number(item.quantity||1))}</strong></div>`).join("")}</div>
-      <div class="cart-summary"><div class="summary-row"><span>إجمالي المنتجات</span><b>${money(total)}</b></div><div class="summary-row"><span>رسوم التوصيل</span><span class="muted">تُحسب حسب المدينة والمنطقة</span></div><div class="summary-row"><span>التوصيل المجاني</span><span>${total>=8000?"قد ينطبق حسب سياسة المتجر":"ابتداءً من 8,000 ر.ي"}</span></div><div class="summary-row total"><span>المجموع قبل التوصيل</span><b>${money(total)}</b></div>
-      ${state.user ? `<button class="btn" style="width:100%;margin-top:12px" data-action="show-checkout">إتمام الطلب</button>` : `<button class="btn" style="width:100%;margin-top:12px" data-action="login">سجّل الدخول لإتمام الطلب</button>`}</div>`;
+    const pendingMarkup = pendingGuestItems.length
+      ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">LOCAL ITEMS</span><h2>عناصر محفوظة على هذا الجهاز</h2></div><button class="btn soft small" data-action="retry-guest-cart">إعادة محاولة الدمج</button></div><div class="notice">بعض العناصر لم تنتقل إلى سلة حسابك بسبب انقطاع الاتصال أو عدم توفر الخيار. بقيت محفوظة محلياً ولن تُحذف تلقائياً.</div>${pendingGuestItems.map((item)=>`<div class="cart-line"><img src="${esc(item.product?.imageUrl||"")}" alt=""><div><h3>${esc(item.product?.title||"منتج محفوظ")}</h3><p>${esc(item.product?.storeName||"")}</p><p>${item.size?`المقاس: ${esc(item.size)} · `:""}${item.color?`اللون: ${esc(item.color)}`:""}</p><div class="qty-control"><button data-action="cart-qty" data-id="${esc(item.guestId)}" data-delta="-1">−</button><b>${Number(item.quantity||1)}</b><button data-action="cart-qty" data-id="${esc(item.guestId)}" data-delta="1">+</button><button class="text-link" data-action="cart-remove" data-id="${esc(item.guestId)}">إزالة</button></div></div><strong class="price">${money(Number(item.product?.price||0)*Number(item.quantity||1))}</strong></div>`).join("")}</section>`
+      : "";
+    const serverMarkup = items.length
+      ? `<section class="panel">${items.map((item)=>`<div class="cart-line"><img src="${esc(item.product?.imageUrl||"")}" alt=""><div><h3>${esc(item.product?.title||"منتج")}</h3><p>${esc(item.product?.storeName||"")}</p><p>${item.size?`المقاس: ${esc(item.size)} · `:""}${item.color?`اللون: ${esc(item.color)}`:""}</p><div class="qty-control"><button data-action="cart-qty" data-id="${esc(item.id||item.guestId)}" data-delta="-1">−</button><b>${Number(item.quantity||1)}</b><button data-action="cart-qty" data-id="${esc(item.id||item.guestId)}" data-delta="1">+</button><button class="text-link" data-action="cart-remove" data-id="${esc(item.id||item.guestId)}">إزالة</button></div></div><strong class="price">${money(Number(item.product?.price||0)*Number(item.quantity||1))}</strong></div>`).join("")}</section>`
+      : "";
+    const summaryMarkup = items.length
+      ? `<div class="cart-summary"><div class="summary-row"><span>إجمالي المنتجات</span><b>${money(total)}</b></div><div class="summary-row"><span>رسوم التوصيل</span><span class="muted">تُحسب حسب المدينة والمنطقة</span></div><div class="summary-row"><span>التوصيل المجاني</span><span>${total>=8000?"يُحسب عند إتمام الطلب وفق منطقة المتجر":"ابتداءً من 8,000 ر.ي"}</span></div><div class="summary-row total"><span>المجموع قبل التوصيل</span><b>${money(total)}</b></div><button class="btn" style="width:100%;margin-top:12px" data-action="show-checkout">إتمام الطلب</button></div>`
+      : pendingGuestItems.length
+        ? `<div class="notice">لا يمكن إتمام الطلب بالعناصر المحفوظة محلياً قبل دمجها في سلة الحساب. أعد محاولة الدمج بعد التأكد من الاتصال.</div>`
+        : "";
+    return `<div class="page-title"><span class="section-kicker">YOUR BAG</span><h1>سلة التسوق</h1><p>${items.length} عنصر في سلة الحساب${pendingGuestItems.length ? ` · ${pendingGuestItems.length} عنصر محفوظ محلياً` : ""}</p></div>${pendingMarkup}${serverMarkup}${summaryMarkup}`;
   }
 
   function renderAccount() {
@@ -484,29 +494,36 @@
   }
 
   async function changeCartQuantity(id, delta) {
-    if (state.user) {
+    const localItem = state.guestCart.find(x=>x.guestId===id);
+    if (localItem) {
+      const nextQuantity = Number(localItem.quantity || 1) + delta;
+      if (nextQuantity > 99) { toast("الحد الأعلى 99 قطعة للعنصر الواحد.", true); return; }
+      localItem.quantity = nextQuantity;
+      state.guestCart = state.guestCart.filter(x=>x.quantity>0);
+      if (state.guestCart.length) localStorage.setItem(GUEST_CART_KEY, JSON.stringify(state.guestCart));
+      else localStorage.removeItem(GUEST_CART_KEY);
+    } else if (state.user) {
       const item = state.cart.find(x=>x.id===id);
       if (!item) return;
       const quantity = Number(item.quantity||1) + delta;
+      if (quantity > 99) { toast("الحد الأعلى 99 قطعة للعنصر الواحد.", true); return; }
       await api("/api/cart", { method: "PATCH", body: { id, quantity } });
       await refreshCart();
     } else {
-      const item = state.guestCart.find(x=>x.guestId===id);
-      if (!item) return;
-      item.quantity += delta;
-      state.guestCart = state.guestCart.filter(x=>x.quantity>0);
-      localStorage.setItem(GUEST_CART_KEY, JSON.stringify(state.guestCart));
+      return;
     }
     render();
   }
 
   async function removeCartItem(id) {
-    if (state.user) {
+    const isLocalPending = state.guestCart.some(x=>x.guestId===id);
+    if (isLocalPending || !state.user) {
+      state.guestCart = state.guestCart.filter(x=>x.guestId!==id);
+      if (state.guestCart.length) localStorage.setItem(GUEST_CART_KEY, JSON.stringify(state.guestCart));
+      else localStorage.removeItem(GUEST_CART_KEY);
+    } else {
       await api("/api/cart", { method: "DELETE", body: { id } });
       await refreshCart();
-    } else {
-      state.guestCart = state.guestCart.filter(x=>x.guestId!==id);
-      localStorage.setItem(GUEST_CART_KEY, JSON.stringify(state.guestCart));
     }
     render();
   }
@@ -580,6 +597,7 @@
       else if (action === "favorite") await toggleFavorite(target.dataset.id);
       else if (action === "cart-qty") await changeCartQuantity(target.dataset.id, Number(target.dataset.delta || 0));
       else if (action === "cart-remove") await removeCartItem(target.dataset.id);
+      else if (action === "retry-guest-cart") { const result = await mergeGuestCart(); await refreshCart(); render(); toast(result.failed ? `بقي ${result.failed} عنصر محفوظاً محلياً.` : `تم دمج ${result.merged} عنصر في سلة حسابك.`); }
       else if (action === "show-checkout") showCheckout();
       else if (action === "request-store") showRequestStore();
       else if (action === "open-store") {

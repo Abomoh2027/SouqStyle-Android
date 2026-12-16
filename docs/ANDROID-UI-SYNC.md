@@ -48,3 +48,10 @@
 - The app sends the project's publishable API key in the `apikey` header and keeps the opaque app session separate in `x-anqah-token`.
 - The client code does not include a service-role key, and the packaged Capacitor config has no remote `server.url`.
 - APK SHA-256: `100d5b6d71180b2665e836e85de674777ea63fe978237fa03aaffc4a5c291cd6`.
+
+## Build 11 — seller variant matrix
+
+- Edge Function v35 accepts a validated array of size/color variants and creates the product plus variants in one transaction.
+- Product stock is initialized from the sum of variant stock; each variant keeps its own stock quantity and stable ID.
+- The app's seller form accepts rows in the format `size | color | stock | #HEX | SKU`; use `-` for a missing size or color.
+- The APK was built successfully with a JavaScript syntax-check step before Android generation.
