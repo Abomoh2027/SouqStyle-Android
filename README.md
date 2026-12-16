@@ -9,7 +9,7 @@
 - معرّف Android: `com.souqstyle.marketplace`
 - ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
 - الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
-- واجهة API النشطة: `anqah-api` الإصدار 37.
+- واجهة API النشطة: `anqah-api` الإصدار 38.
 - الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
 - الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
 
@@ -84,7 +84,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 
 ## English
 
-The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v34 through the custom HTTPS `x-anqah-token` session contract.
+The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v38 through the custom HTTPS `x-anqah-token` session contract.
 
 **Standalone APK — Build 14:**
 https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-14/Souq-Style-Android.apk
@@ -151,7 +151,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - بناء GitHub Actions اكتمل بنجاح، بما في ذلك فحص `node --check www/app.js` وتجميع Android ونشر APK.
 - حجم APK: 4,083,106 بايت.
 - SHA-256: `7ee21871e66567966bfc00e49456d90db0371421905973406f8f9833d4ab8713`.
-- الإصدار الخلفي: `anqah-api` v37، وقائمة ترحيلات Supabase في المستودع تطابق 84 ترحيلاً مطبقاً.
+- الإصدار الخلفي: `anqah-api` v38، وقائمة ترحيلات Supabase في المستودع تطابق 86 ترحيلاً مطبقاً.
 - مساحة التاجر تتضمن محرر مخزون المتغيرات وتقرير فروقات الكتالوج والفروع للقراءة فقط.
 - يظهر تقرير المطابقة 9 فروقات قديمة في أربعة متاجر (زيادة رصيد الفروع عن الكتالوج بمقدار 1–2 وحدة). لم تتم تسويتها تلقائياً؛ يجب التحقق من الرصيد الفعلي واعتماد أي مصالحة لاحقة.
 - ملف APK يحتوي الواجهة محلياً ولا يتضمن رابط Floot أو `server.url` أو مفتاح `service_role`.
