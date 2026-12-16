@@ -191,8 +191,38 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
 
     if (id) {
       const rows = await db.select().from(s.products).where(eq(s.products.id, id)).limit(1);
-      if (!rows[0]) return fail("المنتج غير موجود", 404);
-      const revs = await db.select().from(s.reviews).where(eq(s.reviews.productId, id)).orderBy(desc(s.reviews.createdAt));
+      const product = rows[0];
+      if (!product) return fail("المنتج غير موجود", 404);
+
+      // The Edge Function uses a privileged database connection; enforce the
+      // same visibility rules explicitly instead of relying on table RLS.
+      const [store] = await db.select({
+        id: s.workspaces.id,
+        status: s.workspaces.status,
+        workspaceType: s.workspaces.workspaceType,
+      }).from(s.workspaces).where(eq(s.workspaces.id, product.storeId)).limit(1);
+      const viewer = await currentUser(req);
+      const viewerPerms = viewer ? await getPermissions(viewer) : null;
+      const isPubliclyVisible = !!product.isPublished &&
+        store?.workspaceType === "store" && store.status === "active";
+      const canViewPrivateProduct = !!viewer && !!store && (
+        hasPerm(viewerPerms, "products.view", store.id) ||
+        hasPerm(viewerPerms, "products.moderate")
+      );
+      if (!isPubliclyVisible && !canViewPrivateProduct) {
+        return fail("المنتج غير موجود", 404);
+      }
+
+      // Store staff may see published reviews only. Unpublished reviews are
+      // reserved for platform moderators/developers.
+      const canModerateReviews = !!viewer && hasPerm(viewerPerms, "products.moderate");
+      const revs = canModerateReviews
+        ? await db.select().from(s.reviews)
+            .where(eq(s.reviews.productId, id))
+            .orderBy(desc(s.reviews.createdAt))
+        : await db.select().from(s.reviews)
+            .where(and(eq(s.reviews.productId, id), eq(s.reviews.isPublished, true)))
+            .orderBy(desc(s.reviews.createdAt));
       const reviewerIds = [...new Set(revs.map((r) => r.userId).filter(Boolean))] as string[];
       const reviewers = reviewerIds.length ? await db.select().from(s.profiles).where(inArray(s.profiles.id, reviewerIds)) : [];
       const nameOf = new Map(reviewers.map((p) => [p.id, p.displayName]));
@@ -205,10 +235,29 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       });
     }
 
-    let rows = await db.select().from(s.products).where(eq(s.products.isPublished, true)).orderBy(desc(s.products.createdAt));
+    // The Edge Function connection bypasses RLS; include only published
+    // products belonging to active store workspaces in the public catalogue.
+    const activeStores = await db.select({ id: s.workspaces.id })
+      .from(s.workspaces)
+      .where(and(
+        eq(s.workspaces.workspaceType, "store"),
+        eq(s.workspaces.status, "active"),
+      ));
+    const activeStoreIds = activeStores.map((store) => store.id);
+    let rows = activeStoreIds.length
+      ? await db.select().from(s.products)
+          .where(and(eq(s.products.isPublished, true), inArray(s.products.storeId, activeStoreIds)))
+          .orderBy(desc(s.products.createdAt))
+      : [];
     if (storeSlug) {
-      const [ws] = await db.select().from(s.workspaces).where(eq(s.workspaces.slug, storeSlug)).limit(1);
-      if (ws) rows = rows.filter((r) => r.storeId === ws.id);
+      const [ws] = await db.select().from(s.workspaces)
+        .where(and(
+          eq(s.workspaces.slug, storeSlug),
+          eq(s.workspaces.workspaceType, "store"),
+          eq(s.workspaces.status, "active"),
+        ))
+        .limit(1);
+      rows = ws ? rows.filter((r) => r.storeId === ws.id) : [];
     }
     if (mainCat && mainCat !== "all") {
       const slugs = slugsForMain(mainCat);
@@ -217,7 +266,12 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       rows = rows.filter((r) => ids.has(r.categoryId));
     }
     const products = await enrichProducts(rows);
-    const stores = await db.select().from(s.workspaces).where(eq(s.workspaces.status, "active")).orderBy(desc(s.workspaces.createdAt));
+    const stores = await db.select().from(s.workspaces)
+      .where(and(
+        eq(s.workspaces.workspaceType, "store"),
+        eq(s.workspaces.status, "active"),
+      ))
+      .orderBy(desc(s.workspaces.createdAt));
     return json({
       products,
       stores: stores.map((w) => ({
@@ -437,8 +491,10 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     const [existing] = await db.select().from(s.products).where(eq(s.products.id, b.id)).limit(1);
     if (!existing) return fail("المنتج غير موجود", 404);
     const perms = await getPermissions(user);
-    const canManage = hasPerm(perms, "products.manage", existing.storeId) || hasPerm(perms, "inventory.manage", existing.storeId);
-    if (!canManage) return fail("ليس لديك صلاحية تعديل هذا المنتج", 403);
+    // Inventory managers use the dedicated stock-adjustment endpoint. Editing
+    // price, description, images or publication state requires products.manage.
+    const canManage = hasPerm(perms, "products.manage", existing.storeId);
+    if (!canManage) return fail("تعديل بيانات المنتج يتطلب صلاحية products.manage؛ استخدم تسوية المخزون لتعديل الكميات", 403);
 
     const patch: any = { updatedAt: new Date() };
     if (b.title !== undefined) patch.nameAr = String(b.title).trim();
@@ -530,11 +586,24 @@ export async function cartRoute(req: Request): Promise<Response> {
     const qty = Math.max(1, Math.min(99, parseInt(b.quantity) || 1));
     let size = String(b.size || "");
     let color = String(b.color || "");
-    const [product] = await db.select({ id: s.products.id })
+    const [product] = await db.select({
+      id: s.products.id,
+      storeId: s.products.storeId,
+    })
       .from(s.products)
       .where(and(eq(s.products.id, String(b.productId)), eq(s.products.isPublished, true)))
       .limit(1);
     if (!product) return fail("المنتج غير متاح للشراء", 404);
+
+    const [activeStore] = await db.select({ id: s.workspaces.id })
+      .from(s.workspaces)
+      .where(and(
+        eq(s.workspaces.id, product.storeId),
+        eq(s.workspaces.workspaceType, "store"),
+        eq(s.workspaces.status, "active"),
+      ))
+      .limit(1);
+    if (!activeStore) return fail("المتجر غير نشط حالياً ولا يمكن إضافة منتجاته إلى السلة", 404);
 
     const variants = await db.select().from(s.productVariants)
       .where(and(eq(s.productVariants.productId, product.id), eq(s.productVariants.isActive, true)));
@@ -621,28 +690,93 @@ export async function reviewsRoute(req: Request): Promise<Response> {
   const b = await readBody(req);
 
   if (req.method === "POST") {
-    const rating = Math.min(5, Math.max(1, parseInt(b.rating) || 5));
-    if (!b.productId || !String(b.comment || "").trim()) return fail("اكتب تعليقك أولاً");
-    const [row] = await db.insert(s.reviews).values({ productId: b.productId, userId: user.id, rating, reviewText: String(b.comment).trim(), isPublished: true }).returning();
-    const all = await db.select().from(s.reviews).where(eq(s.reviews.productId, b.productId));
-    if (all.length) {
-      const avg = all.reduce((sum, r) => sum + r.rating, 0) / all.length;
-      await db.update(s.products).set({ averageRating: Math.round(avg * 10) / 10, reviewCount: all.length }).where(eq(s.products.id, b.productId));
+    const productId = String(b.productId || "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+      return fail("معرّف المنتج غير صحيح", 400);
     }
-    return json({ review: { id: row.id, userName: user.displayName || "عميلة", rating: row.rating, comment: row.reviewText, createdAt: row.createdAt } });
+    const rating = Number.parseInt(String(b.rating ?? "5"), 10);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return fail("التقييم يجب أن يكون من نجمة إلى خمس نجوم", 400);
+    }
+    const reviewText = String(b.comment || "").trim();
+    if (!reviewText) return fail("اكتب تعليقك أولاً");
+    if (reviewText.length > 2000) return fail("التعليق أطول من الحد المسموح (2000 حرف)", 400);
+
+    const requestedOrderId = String(b.orderId || "").trim();
+    if (requestedOrderId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(requestedOrderId)) {
+      return fail("معرّف الطلب غير صحيح", 400);
+    }
+
+    // The review must come from this customer's delivered order line.
+    const purchaseFilters: any[] = [
+      eq(s.orders.userId, user.id),
+      eq(s.orders.status, "delivered"),
+      eq(s.orderItems.productId, productId),
+    ];
+    if (requestedOrderId) purchaseFilters.push(eq(s.orders.id, requestedOrderId));
+    const [purchase] = await db.select({ orderId: s.orders.id })
+      .from(s.orders)
+      .innerJoin(s.orderItems, eq(s.orderItems.orderId, s.orders.id))
+      .where(and(...purchaseFilters))
+      .orderBy(desc(s.orders.createdAt))
+      .limit(1);
+    if (!purchase) return fail("يمكنك تقييم المنتج بعد توصيل طلب يحتوي عليه فقط", 403);
+
+    try {
+      const [row] = await db.insert(s.reviews).values({
+        productId,
+        orderId: purchase.orderId,
+        userId: user.id,
+        rating,
+        reviewText,
+        isPublished: false,
+      }).returning();
+      return json({
+        review: {
+          id: row.id,
+          orderId: row.orderId,
+          userName: user.displayName || "عميلة",
+          rating: row.rating,
+          comment: row.reviewText,
+          isPublished: false,
+          createdAt: row.createdAt,
+        },
+        message: "تم استلام تقييمك، وسيظهر بعد مراجعته واعتماده.",
+      });
+    } catch (error) {
+      const message = String((error as Error)?.message || error || "");
+      if (/23505|duplicate key/i.test(message)) {
+        return fail("سبق أن أرسلت تقييماً لهذا المنتج ضمن هذا الطلب", 409);
+      }
+      console.error("review submission failed", message);
+      return fail("تعذر إرسال التقييم حالياً", 500);
+    }
   }
 
   if (req.method === "DELETE") {
-    const [r] = await db.select().from(s.reviews).where(eq(s.reviews.id, b.id)).limit(1);
-    if (!r) return fail("التقييم غير موجود", 404);
-    if (r.userId !== user.id) {
-      const [reviewProduct] = await db.select({ storeId: s.products.storeId }).from(s.products)
-        .where(eq(s.products.id, r.productId)).limit(1);
-      if (!reviewProduct || !hasPerm(perms, "products.manage", reviewProduct.storeId)) {
-        return fail("يمكنك حذف تقييمك فقط أو يلزمك إذن الإشراف على تقييمات المتجر", 403);
+    const reviewId = String(b.id || "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)) {
+      return fail("معرّف التقييم غير صحيح", 400);
+    }
+    const [review] = await db.select().from(s.reviews)
+      .where(eq(s.reviews.id, reviewId))
+      .limit(1);
+    if (!review) return fail("التقييم غير موجود", 404);
+
+    if (review.userId !== user.id) {
+      const [product] = await db.select({ storeId: s.products.storeId })
+        .from(s.products)
+        .where(eq(s.products.id, review.productId))
+        .limit(1);
+      const perms = await getPermissions(user);
+      const canModerate = hasPerm(perms, "products.moderate");
+      const canManageStore = !!product && hasPerm(perms, "products.manage", product.storeId);
+      if (!canModerate && !canManageStore) {
+        return fail("يمكنك حذف تقييمك فقط، أو يلزمك إذن إدارة تقييمات هذا المتجر", 403);
       }
     }
-    await db.delete(s.reviews).where(eq(s.reviews.id, b.id));
+
+    await db.delete(s.reviews).where(eq(s.reviews.id, reviewId));
     return json({ ok: true });
   }
 
