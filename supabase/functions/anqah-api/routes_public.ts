@@ -1,5 +1,5 @@
 // Public + customer routes: auth, products, cart, favorites, reviews, notifications.
-import { eq, and, desc, inArray, isNull } from "npm:drizzle-orm@0.45.2";
+import { eq, and, desc, inArray, isNull, sql } from "npm:drizzle-orm@0.45.2";
 import { randomUUID } from "node:crypto";
 import { db } from "./db.ts";
 import * as s from "./schema.ts";
@@ -305,6 +305,92 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
   }
 
   if (req.method === "PATCH") {
+    if (b.action === "adjustVariantStock") {
+      const productId = String(b.id || "");
+      if (!productId) return fail("معرّف المنتج مطلوب", 400);
+
+      const [product] = await db.select().from(s.products)
+        .where(eq(s.products.id, productId))
+        .limit(1);
+      if (!product) return fail("المنتج غير موجود", 404);
+
+      const permissions = await getPermissions(user);
+      if (!hasPerm(permissions, "inventory.manage", product.storeId)) {
+        return fail("تتطلب تسوية المخزون صلاحية inventory.manage لهذا المتجر", 403);
+      }
+
+      const delta = Number(b.delta);
+      if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 10000) {
+        return fail("أدخل كمية تعديل صحيحة بين 1 و10,000، مع اختيار زيادة أو نقص.", 400);
+      }
+
+      const variantId = b.variantId ? String(b.variantId) : null;
+      if (variantId) {
+        const [variant] = await db.select({ id: s.productVariants.id })
+          .from(s.productVariants)
+          .where(and(
+            eq(s.productVariants.id, variantId),
+            eq(s.productVariants.productId, productId),
+            eq(s.productVariants.isActive, true),
+          ))
+          .limit(1);
+        if (!variant) return fail("المتغير غير موجود أو غير نشط لهذا المنتج", 404);
+      } else {
+        const [activeVariant] = await db.select({ id: s.productVariants.id })
+          .from(s.productVariants)
+          .where(and(
+            eq(s.productVariants.productId, productId),
+            eq(s.productVariants.isActive, true),
+          ))
+          .limit(1);
+        if (activeVariant) return fail("حدد المقاس واللون المراد تعديل مخزونهما.", 400);
+      }
+
+      const note = String(b.note || "تعديل من مساحة المتجر").trim().slice(0, 500);
+      try {
+        const newStock = await db.transaction(async (tx) => {
+          await tx.execute(sql`
+            select set_config('request.jwt.claim.sub', ${user.id}::text, true)
+          `);
+          const result: any = await tx.execute(sql`
+            select public.adjust_workspace_inventory(
+              ${productId}::uuid,
+              ${variantId}::uuid,
+              ${delta}::integer,
+              ${note}::text
+            ) as stock_quantity
+          `);
+          const rows = result?.rows ?? result;
+          return Number(rows?.[0]?.stock_quantity);
+        });
+
+        if (!Number.isSafeInteger(newStock) || newStock < 0) {
+          return fail("لم يُرجع الخادم رصيداً جديداً صالحاً للمخزون", 500);
+        }
+
+        return json({
+          ok: true,
+          productId,
+          variantId,
+          delta,
+          stockQuantity: newStock,
+        });
+      } catch (error) {
+        const message = String((error as Error)?.message || error || "");
+        if (/inventory management permission required|42501/i.test(message)) {
+          return fail("لا تملك صلاحية إدارة مخزون هذا المتجر", 403);
+        }
+        if (/cannot become negative|cannot be negative/i.test(message)) {
+          return fail("لا يمكن أن يصبح المخزون أقل من صفر.", 409);
+        }
+        if (/variant unavailable|branch inventory row missing/i.test(message)) {
+          return fail("تعذر تسوية هذا المتغير؛ تحقق من ارتباط مخزونه بفرع المتجر.", 409);
+        }
+        console.error("inventory adjustment failed", message);
+        return fail("تعذر تحديث المخزون. لم يتم اعتماد أي تعديل.", 409);
+      }
+    }
+
     if (!b.id) return fail("Missing id");
     const [existing] = await db.select().from(s.products).where(eq(s.products.id, b.id)).limit(1);
     if (!existing) return fail("المنتج غير موجود", 404);
