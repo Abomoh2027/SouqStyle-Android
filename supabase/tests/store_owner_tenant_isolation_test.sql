@@ -23,6 +23,10 @@ select set_config(
         select 1 from public.platform_permission_grants g
         where g.user_id=p.id and g.allowed
       )
+      and not exists (
+        select 1 from private.developer_accounts d
+        where d.user_id=p.id
+      )
     order by p.created_at,p.id
     limit 1
   ),
