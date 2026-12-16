@@ -99,3 +99,5 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+# Release notes: seller inventory editing uses the store-scoped adjust_workspace_inventory routine; no direct client stock writes.
