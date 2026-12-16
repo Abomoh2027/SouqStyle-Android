@@ -1,7 +1,7 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
-  "snapshotDate": "2026-12-16",
-  "appliedCount": 84,
+  "snapshotDate": "2026-12-17",
+  "appliedCount": 86,
   "note": "Catalog-only list verified against the live Supabase migration list on 2026-12-16. It records versions and names only; it is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
@@ -339,6 +339,14 @@
     {
       "version": "20261216011345",
       "name": "fix_branch_inventory_adjustment_update_before_insert_v1"
+    },
+    {
+      "version": "20261216213109",
+      "name": "restrict_profile_password_hash_to_server"
+    },
+    {
+      "version": "20261216213139",
+      "name": "restrict_profile_password_hash_to_server"
     }
   ]
 }
