@@ -4,17 +4,17 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 35 (ACTIVE)**, source mirror synchronized 2026-12-16
+- Edge Function: `anqah-api` — live deployment **version 36 (ACTIVE)**, source mirror synchronized 2026-12-16
 - Public schema inventory: 48 base tables and 2 views; RLS enabled on all 48 base tables at the last catalog snapshot
-- Applied migration history: **83 records**, verified against the live Supabase migration list on 2026-12-16
+- Applied migration history: **84 records**, verified against the live Supabase migration list on 2026-12-16
 
 ## Repository contents
 
-- `functions/anqah-api/`: seven source files synchronized byte-for-byte from the active Edge Function version 35. The mirror was compared with the live deployment before this update.
+- `functions/anqah-api/`: seven source files synchronized byte-for-byte from the active Edge Function version 36. The mirror was compared with the live deployment before this update.
 - `types/database.types.ts`: generated TypeScript database schema types.
 - `database-inventory.json` and `database-schema-catalog.json`: table/column/RLS metadata, storage bucket settings, extensions, constraints, indexes, functions, views and triggers; no customer rows.
 - `snapshots/` and `routines/`: schema, security, trigger and database-routine source snapshots for review and controlled reconstruction.
-- `migrations/applied-migrations.json`: catalog of the 83 migration versions and names applied to the live project. It is not a replayable migration chain.
+- `migrations/applied-migrations.json`: catalog of the 84 migration versions and names applied to the live project. It is not a replayable migration chain.
 
 ## Live database and backup warning
 
@@ -87,3 +87,11 @@ The API now exposes the sum of active product-variant stock as the product-level
 ## Edge Function v35 — transactional variant stock matrix (2026-12-16)
 
 The product creation endpoint accepts an optional variant array. It checks duplicate size/color combinations, field lengths, color HEX syntax, SKU/barcode limits and integer stock values, then inserts the product and all variant rows in one transaction. Parent stock is initialized to the variant-stock sum. The product is not assigned a synthetic rating on creation.
+
+
+## Edge Function v36 — permission-scoped inventory adjustment (2026-12-16)
+
+- The products PATCH API now accepts `action: adjustVariantStock` and calls the existing `public.adjust_workspace_inventory` routine within a transaction after setting the authenticated custom-session user identity.
+- The endpoint requires `inventory.manage` scoped to the product store. It validates the selected active variant, limits the delta to non-zero integer values with absolute magnitude no greater than 10,000, and returns the authoritative new stock.
+- The branch inventory trigger was fixed in migration `20261216011345_fix_branch_inventory_adjustment_update_before_insert_v1`. It updates an existing branch row before attempting an insert so negative stock deltas are not rejected by the row-level non-negative CHECK constraint before conflict handling.
+- Rollback-only QA passed for a +1/-1 pair: variant and primary-branch stock both returned to their starting values; zero QA movement records remained.
