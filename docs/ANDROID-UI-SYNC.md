@@ -5,7 +5,7 @@
 - App name: `سوق ستايل`
 - UI delivery: local Capacitor assets bundled from `www/`; there is no remote `server.url` and the UI does not load the Floot website.
 - Existing backend: `https://cceszlvajepbwfqfzphj.supabase.co/functions/v1/anqah-api`
-- Current backend: Edge Function `anqah-api` version 34 (ACTIVE).
+- Current backend: Edge Function `anqah-api` version 36 (ACTIVE).
 - Session transport: opaque session token in `x-anqah-token`, persisted locally on the device.
 - Database: the existing live Supabase project `cceszlvajepbwfqfzphj`; no replacement database is created.
 
@@ -51,7 +51,14 @@
 
 ## Build 11 — seller variant matrix
 
-- Edge Function v35 accepts a validated array of size/color variants and creates the product plus variants in one transaction.
+- Edge Function v36 accepts a validated array of size/color variants and creates the product plus variants in one transaction.
 - Product stock is initialized from the sum of variant stock; each variant keeps its own stock quantity and stable ID.
 - The app's seller form accepts rows in the format `size | color | stock | #HEX | SKU`; use `-` for a missing size or color.
 - The APK was built successfully with a JavaScript syntax-check step before Android generation.
+
+## Build 13 — seller stock controls
+
+- The seller workspace displays each active size/color variant and its current stock.
+- Accounts with the store-scoped `inventory.manage` permission can increase or decrease stock with a quantity and a note.
+- Each change calls the v36 API inventory adjustment action. The database records the movement/audit event and updates the branch stock through the existing routines. The app does not directly edit stock columns.
+- API update requires internet access; no stock edit is queued offline.
