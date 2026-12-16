@@ -211,30 +211,96 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     if (b.productType && !productType) return fail("نوع المنتج غير مدعوم. اختر نوعاً من التصنيفات المتاحة.");
     let [cat] = await db.select().from(s.categories).where(eq(s.categories.slug, catSlug)).limit(1);
     if (!cat) {
-      [cat] = await db.insert(s.categories).values({ slug: catSlug, nameAr: String(b.title).slice(0, 30), isActive: true }).returning();
+      [cat] = await db.insert(s.categories).values({ slug: catSlug, nameAr: String(b.categoryName || main).slice(0, 60), isActive: true }).returning();
     }
-    const [row] = await db.insert(s.products).values({
-      slug: "anqah-" + randomUUID().slice(0, 8),
-      nameAr: String(b.title).trim(),
-      descriptionAr: String(b.description || ""),
-      categoryId: cat.id,
+
+    const rawVariants = Array.isArray(b.variants) ? b.variants : [];
+    if (rawVariants.length > 100) return fail("لا يمكن إضافة أكثر من 100 تركيبة للمنتج الواحد.");
+    const normalizedVariants: any[] = [];
+    const variantKeys = new Set<string>();
+    for (let index = 0; index < rawVariants.length; index++) {
+      const input = rawVariants[index] || {};
+      const sizeLabel = String(input.sizeLabel ?? "").trim();
+      const colorLabel = String(input.colorLabel ?? "").trim();
+      const stockQuantity = Number(input.stockQuantity);
+      const colorHex = String(input.colorHex ?? "").trim();
+      const sku = String(input.sku ?? "").trim();
+      const barcode = String(input.barcode ?? "").trim();
+      const imageUrl = String(input.imageUrl ?? "").trim();
+      if ((!sizeLabel && !colorLabel) || sizeLabel.length > 40 || colorLabel.length > 40) {
+        return fail(`بيانات المقاس أو اللون غير صحيحة في التركيبة رقم ${index + 1}.`);
+      }
+      if (!Number.isSafeInteger(stockQuantity) || stockQuantity < 0 || stockQuantity > 2147483647) {
+        return fail(`كمية المخزون غير صحيحة في التركيبة رقم ${index + 1}.`);
+      }
+      if (colorHex && !/^#[0-9A-Fa-f]{6}$/.test(colorHex)) {
+        return fail(`رمز اللون غير صحيح في التركيبة رقم ${index + 1}.`);
+      }
+      if (sku.length > 120 || barcode.length > 128 || imageUrl.length > 2048) {
+        return fail(`بيانات SKU أو الباركود أو الصورة طويلة أكثر من المسموح في التركيبة رقم ${index + 1}.`);
+      }
+      const combinationKey = `${sizeLabel.toLocaleLowerCase()}\u0000${colorLabel.toLocaleLowerCase()}`;
+      if (variantKeys.has(combinationKey)) return fail("توجد تركيبات مكررة للمقاس واللون.");
+      variantKeys.add(combinationKey);
+      normalizedVariants.push({
+        sizeLabel: sizeLabel || null,
+        colorLabel: colorLabel || null,
+        stockQuantity,
+        isActive: true,
+        colorHex: colorHex || null,
+        sku: sku || null,
+        barcode: barcode || null,
+        imageUrl: imageUrl || null,
+      });
+    }
+
+    const variantStockTotal = normalizedVariants.reduce((sum, variant) => sum + variant.stockQuantity, 0);
+    if (!Number.isSafeInteger(variantStockTotal) || variantStockTotal > 2147483647) {
+      return fail("إجمالي مخزون متغيرات المنتج يتجاوز الحد المسموح.");
+    }
+    const variantSizes = [...new Set(normalizedVariants.map((v) => v.sizeLabel).filter(Boolean))];
+    const variantColors = [...new Set(normalizedVariants.map((v) => v.colorLabel).filter(Boolean))];
+    const totalStock = normalizedVariants.length ? variantStockTotal : Math.max(0, parseInt(b.stock) || 0);
+    const sizesText = normalizedVariants.length ? variantSizes.join(", ") : String(b.sizes || "");
+    const colorsText = normalizedVariants.length ? variantColors.join(", ") : String(b.colors || "أسود,أبيض");
+
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(s.products).values({
+        slug: "anqah-" + randomUUID().slice(0, 8),
+        nameAr: String(b.title).trim(),
+        descriptionAr: String(b.description || ""),
+        categoryId: cat.id,
+        storeId,
+        brand: String(b.brand || ws.name),
+        productType,
+        priceYer: price,
+        compareAtPriceYer: b.oldPrice ? parseInt(b.oldPrice) : null,
+        images: [String(b.imageUrl || "").trim() || "https://images.pexels.com/photos/13343424/pexels-photo-13343424.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"],
+        stockQuantity: totalStock,
+        averageRating: 0,
+        reviewCount: 0,
+        salesCount: 0,
+        colors: colorsText,
+        sizes: sizesText,
+        isFeatured: !!b.isFeatured,
+        isPublished: true,
+      }).returning();
+      if (normalizedVariants.length) {
+        await tx.insert(s.productVariants).values(normalizedVariants.map((variant) => ({
+          ...variant,
+          productId: row.id,
+        })));
+      }
+      return row;
+    });
+
+    await audit(user.id, "product.created", "product", created.id, {
+      title: created.nameAr,
       storeId,
-      brand: String(b.brand || ws.name),
-      productType,
-      priceYer: price,
-      compareAtPriceYer: b.oldPrice ? parseInt(b.oldPrice) : null,
-      images: [String(b.imageUrl || "").trim() || "https://images.pexels.com/photos/13343424/pexels-photo-13343424.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"],
-      stockQuantity: Math.max(0, parseInt(b.stock) || 0),
-      averageRating: 4.5,
-      reviewCount: 0,
-      salesCount: 0,
-      colors: String(b.colors || "أسود,أبيض"),
-      sizes: String(b.sizes || ""),
-      isFeatured: !!b.isFeatured,
-      isPublished: true,
-    }).returning();
-    await audit(user.id, "product.created", "product", row.id, { title: row.nameAr, storeId }, storeId);
-    const [mapped] = await enrichProducts([row]);
+      variantCount: normalizedVariants.length,
+      initialStock: totalStock,
+    }, storeId);
+    const [mapped] = await enrichProducts([created]);
     return json({ product: mapped });
   }
 
