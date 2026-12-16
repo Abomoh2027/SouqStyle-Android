@@ -4,13 +4,13 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 37 (ACTIVE)**, source mirror synchronized 2026-12-16
-- Applied migration history: **84 records**, verified against the live Supabase migration list on 2026-12-16
+- Edge Function: `anqah-api` — live deployment **version 38 (ACTIVE)**, source mirror synchronized 2026-12-17
+- Applied migration history: **86 records**, verified against the live Supabase migration list on 2026-12-16
 
 ## Repository contents
 
 - `functions/anqah-api/`: seven source files mirrored from the deployed function; keep the mirror synchronized with the live deployment.
-- `migrations/applied-migrations.json`: catalog of the 84 applied migration versions and names. It is not a replayable migration chain.
+- `migrations/applied-migrations.json`: catalog of the 86 applied migration versions and names. It is not a replayable migration chain.
 - `migrations/20261216011345_fix_branch_inventory_adjustment_update_before_insert_v1.sql`: fixes branch inventory adjustments so existing rows are updated before inserts are attempted for negative deltas.
 - The repository does not contain private customer rows, password hashes, sessions, orders or payment data. This is not a full disaster-recovery backup.
 
@@ -26,9 +26,15 @@
 - API v35 adds transactional product plus per-size/per-color variant creation (up to 100 combinations).
 - API v36 adds store-scoped stock adjustment through `public.adjust_workspace_inventory`, requiring `inventory.manage`. Movements and audit events are written by the existing database routine.
 - API v37 adds read-only `inventoryReport=1` for a store. It requires `inventory.view` and returns catalog stock versus aggregate branch stock via `public.inventory_discrepancies`; it never changes inventory.
-- The branch inventory movement trigger was corrected in migration 84. Existing rows are updated first, avoiding the previous negative-quantity CHECK/ON CONFLICT issue.
+- The branch inventory movement trigger was corrected in migration 85. Existing rows are updated first, avoiding the previous negative-quantity CHECK/ON CONFLICT issue.
 - Rollback QA passed for variant and general product stock +1/-1 adjustments, and rejected an overdraw without changing either catalog or branch balance.
 - The database's current inventory discrepancy report found 9 pre-existing records across four stores at the last check; all showed branch totals greater than catalog stock. These were not auto-reconciled.
+
+
+- API v38 scopes effective store permissions to active memberships of active store workspaces. Public product details and listings explicitly enforce publication and active-store visibility despite the server-side database connection; inventory-only staff can no longer edit product pricing/content, and adding a cart item rechecks active store status.
+- API v38 requires a delivered order line before accepting a review, attaches the review to that order, queues new reviews for moderation, and limits deletion of other users' reviews to store product managers or platform moderators.
+- `migrations/20261216213109_restrict_profile_password_hash_to_server.sql` and `migrations/20261216213139_restrict_profile_password_hash_to_server.sql` both apply the same idempotent column-grant restriction. Their duplicate records are preserved in the manifest exactly as reported by Supabase. `authenticated` and `anon` cannot read `profiles.password_hash`; the server-side `service_role` retains access for login verification.
+- `tests/profile_hash_privilege_test.sql` passed 11 checks. `tests/store_owner_tenant_isolation_test.sql` passed 25 checks using an active store owner without platform-wide privileges.
 
 ## Core business rules
 
