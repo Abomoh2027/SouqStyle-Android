@@ -2,7 +2,7 @@
 
 ## الحالة الحالية — Android بواجهة محلية مستقلة
 
-**آخر تحديث: 16 ديسمبر 2026**
+**آخر تحديث: 17 ديسمبر 2026**
 
 تم تجهيز نسخة Android بواجهة محلية مضمّنة داخل APK عبر Capacitor. لم يعد التطبيق يوجّه إلى موقع Floot؛ ملفات الواجهة موجودة داخل المستودع في `www/index.html` و`www/styles.css` و`www/app.js`.
 
@@ -75,7 +75,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 ## Source of truth
 
 - واجهة Android المحلية: مجلد `www/` في هذا المستودع.
-- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 34.
+- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 38.
 - قاعدة البيانات: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`.
 - مجلد `floot-source-snapshot/` نسخة أرشيفية لبعض ملفات Floot السابقة، وليس مصدر الواجهة الذي يبنيه APK الحالي.
 - سجل `supabase/migrations/applied-migrations.json` قائمة بالإصدارات وأسماء الترحيلات المطبقة فقط، وليس نسخة SQL كاملة أو نسخة احتياطية قابلة للاستعادة.
