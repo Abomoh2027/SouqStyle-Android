@@ -143,6 +143,48 @@ export async function authRoute(req: Request): Promise<Response> {
 /* ======================= products ======================= */
 export async function productsRoute(req: Request, url: URL): Promise<Response> {
   if (req.method === "GET") {
+    if (url.searchParams.get("inventoryReport") === "1") {
+      const reportUser = await currentUser(req);
+      if (!reportUser) return fail("سجّل الدخول أولاً", 401);
+
+      const workspaceId = String(url.searchParams.get("workspaceId") || reportUser.primaryWorkspaceId || "");
+      if (!workspaceId) return fail("حدد المتجر المطلوب فحص مخزونه", 400);
+
+      const permissions = await getPermissions(reportUser);
+      if (!hasPerm(permissions, "inventory.view", workspaceId)) {
+        return fail("لا تملك صلاحية عرض فروقات المخزون لهذا المتجر", 403);
+      }
+
+      const [workspace] = await db.select({
+        id: s.workspaces.id,
+        workspaceType: s.workspaces.workspaceType,
+      }).from(s.workspaces)
+        .where(eq(s.workspaces.id, workspaceId))
+        .limit(1);
+      if (!workspace || workspace.workspaceType !== "store") {
+        return fail("المتجر غير موجود", 404);
+      }
+
+      const discrepancies = await db.transaction(async (tx) => {
+        await tx.execute(sql`
+          select set_config('request.jwt.claim.sub', ${reportUser.id}::text, true)
+        `);
+        const result: any = await tx.execute(sql`
+          select product_id, variant_id, product_name, variant_label,
+                 catalog_stock, branch_stock
+            from public.inventory_discrepancies(${workspaceId}::uuid)
+           order by product_name, variant_label
+        `);
+        return result?.rows ?? result;
+      });
+
+      return json({
+        workspaceId,
+        count: discrepancies?.length || 0,
+        discrepancies: discrepancies || [],
+      });
+    }
+
     const id = url.searchParams.get("id");
     const storeSlug = url.searchParams.get("store");
     const mainCat = url.searchParams.get("main");
