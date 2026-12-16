@@ -1,8 +1,8 @@
 # anqah-api Edge Function
 
-Source mirrored byte-for-byte from the active Supabase deployment on 2026-12-16: **version 35 (ACTIVE)**.
+Source mirrored byte-for-byte from the active Supabase deployment on 2026-12-16: **version 36 (ACTIVE)**.
 
-Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`. The source in this directory was compared with the live deployed function; all seven files match version 35 at the time of synchronization.
+Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`. The source in this directory was compared with the live deployed function; all seven files match version 36 at the time of synchronization.
 
 ## Authentication and permissions
 
@@ -18,7 +18,7 @@ The function reads server-side environment variables including `ANQAH_DB_URL`, `
 
 ## Deployment contract
 
-The active deployed function is version 35 and currently has `verify_jwt = false`. This directory is a source mirror, not a deploy action. After changing any file here, review the diff, test it against a non-production branch where possible, and deploy explicitly to the intended Supabase project. Do not deploy an older snapshot over the active function.
+The active deployed function is version 36 and currently has `verify_jwt = false`. This directory is a source mirror, not a deploy action. After changing any file here, review the diff, test it against a non-production branch where possible, and deploy explicitly to the intended Supabase project. Do not deploy an older snapshot over the active function.
 
 ## v33 cart variant update
 
@@ -31,3 +31,8 @@ Version 34 also derives the product-level stock display from the active variant 
 ## v35 — transactional variant stock creation
 
 Product creation may now include up to 100 active size/color variant rows. The API validates labels, duplicate combinations, stock quantities, optional color HEX/SKU/barcode/image metadata, and creates the product plus variants in one database transaction. Product-level stock is initialized to the sum of variant stock. New products start with a zero rating and zero reviews; no synthetic rating is assigned.
+
+
+## v36 inventory adjustment
+
+The products PATCH endpoint accepts `action: "adjustVariantStock"`, a product ID, optional active variant ID, delta and note. The endpoint requires `inventory.manage` for the product workspace and calls the existing `public.adjust_workspace_inventory` routine inside a DB transaction after setting the authenticated custom-session user's identity. The DB routine writes the inventory movement and audit row and updates product/variant plus branch stock atomically.
