@@ -49,6 +49,9 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Validate standalone client JavaScript
+        run: node --check www/app.js
+
       - name: Generate Android project
         run: npx cap add android
 

@@ -4,13 +4,13 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 34 (ACTIVE)**, source mirror synchronized 2026-12-16
+- Edge Function: `anqah-api` — live deployment **version 35 (ACTIVE)**, source mirror synchronized 2026-12-16
 - Public schema inventory: 48 base tables and 2 views; RLS enabled on all 48 base tables at the last catalog snapshot
 - Applied migration history: **83 records**, verified against the live Supabase migration list on 2026-12-16
 
 ## Repository contents
 
-- `functions/anqah-api/`: seven source files synchronized byte-for-byte from the active Edge Function version 34. The mirror was compared with the live deployment before this update.
+- `functions/anqah-api/`: seven source files synchronized byte-for-byte from the active Edge Function version 35. The mirror was compared with the live deployment before this update.
 - `types/database.types.ts`: generated TypeScript database schema types.
 - `database-inventory.json` and `database-schema-catalog.json`: table/column/RLS metadata, storage bucket settings, extensions, constraints, indexes, functions, views and triggers; no customer rows.
 - `snapshots/` and `routines/`: schema, security, trigger and database-routine source snapshots for review and controlled reconstruction.
@@ -82,3 +82,8 @@ These SQL files are documentation/reconstruction sources, not a ready-to-run mig
 ## Edge Function v34 — aggregate variant stock for product cards (2026-12-16)
 
 The API now exposes the sum of active product-variant stock as the product-level stock value when variants exist. This keeps catalogue availability indicators aligned with selectable size/color inventory; it does not alter stock quantities or order rows.
+
+
+## Edge Function v35 — transactional variant stock matrix (2026-12-16)
+
+The product creation endpoint accepts an optional variant array. It checks duplicate size/color combinations, field lengths, color HEX syntax, SKU/barcode limits and integer stock values, then inserts the product and all variant rows in one transaction. Parent stock is initialized to the variant-stock sum. The product is not assigned a synthetic rating on creation.

@@ -16,7 +16,7 @@
 - Sign-in, account registration, customer orders, notifications and order status history.
 - Cash-on-delivery checkout. The server creates a separate order per store and calculates regional delivery and free delivery.
 - Merchant store request and review flow.
-- Store workspace with published product creation and seller order status updates.
+- Store workspace with published product creation, per-size/per-color variant stock matrix, and seller order status updates.
 - Permission-scoped admin dashboard for account/store request review and developer-controlled platform permission grants.
 
 ## Security and data boundaries
@@ -39,7 +39,7 @@
 ## Current scope limits
 - This is a standalone locally bundled Capacitor client, not a native Kotlin rewrite.
 - Live catalogue, authentication, checkout and account data require internet access to the existing Supabase backend.
-- Merchant product creation in this client currently creates a product with its basic sizes/colors text; full per-variant inventory creation/editing remains a separate seller-workspace enhancement.
+- Merchant product creation supports an initial variant stock matrix. Existing variant editing and inventory movement screens still require separate enhancement.
 - Seller screens currently display published catalogue products and the order workflow exposed by the current API; they are not a complete inventory/finance management console yet.
 - End-to-end device verification is still required before calling this a production-ready release.
 
