@@ -9,29 +9,29 @@
 - معرّف Android: `com.souqstyle.marketplace`
 - ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
 - الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
-- واجهة API النشطة: `anqah-api` الإصدار 34.
+- واجهة API النشطة: `anqah-api` الإصدار 36.
 - الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
 - الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
 
 ## تنزيل Android
 
-**أحدث إصدار مستقل — Build 11:**
+**أحدث إصدار مستقل — Build 13:**
 
-https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-11/Souq-Style-Android.apk
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-13/Souq-Style-Android.apk
 
 صفحة الإصدارات:
 https://github.com/Abomoh2027/SouqStyle-Android/releases
 
 سجل البناء الناجح:
-https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49689076800
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49691510065
 
 تم بناء APK بنجاح وجرى التحقق من وجود ملفات الواجهة الثلاثة داخله، ومن أن إعداد Capacitor المضمّن لا يحتوي على رابط موقع Floot. حجم APK حوالي 4.08 MB. هذه نسخة Debug للتثبيت المباشر وليست إصدار Google Play production.
 
 ## التثبيت ومشكلة توقيع التحديث
 
-سجل Build 11 يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 11 فوق نسخة سابقة موقعة بمفتاح مختلف.
+سجل Build 13 يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 13 فوق نسخة سابقة موقعة بمفتاح مختلف.
 
-عند الانتقال من Build 7 إلى Build 11، قد يلزم إزالة النسخة القديمة من الهاتف أولاً ثم تثبيت Build 11. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
+عند الانتقال من Build 7 إلى Build 13، قد يلزم إزالة النسخة القديمة من الهاتف أولاً ثم تثبيت Build 13. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
 
 لمنع تكرار ذلك في إصدارات APK القادمة، جهّز مفتاح Debug ثابتاً مرة واحدة على Windows:
 
@@ -86,11 +86,11 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49689076800
 
 The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v34 through the custom HTTPS `x-anqah-token` session contract.
 
-**Standalone APK — Build 11:**
-https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-11/Souq-Style-Android.apk
+**Standalone APK — Build 13:**
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-13/Souq-Style-Android.apk
 
 **Successful GitHub Actions run:**
-https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49689076800
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49691510065
 
 The APK contains local `index.html`, `app.js`, and `styles.css` assets, and its bundled Capacitor configuration has no remote `server.url`. It still needs an internet connection for live Supabase data and remote product images. This is a Capacitor Debug APK, not a production Play Store signing build.
 
@@ -102,20 +102,39 @@ The current client supports the storefront, product options, guest/server cart, 
 **API gateway headers:** the local Android client uses the project's public publishable key in `apikey` and keeps the opaque app session in `x-anqah-token`. No service-role or database credential is embedded.
 
 
-### Build 11 verification
+### Build 13 verification
 
-- GitHub Actions run: [Build 11](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49689076800) — succeeded.
-- Release: [souq-style-android-build-11](https://github.com/Abomoh2027/SouqStyle-Android/releases/tag/souq-style-android-build-11).
+- GitHub Actions run: [Build 13](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49691510065) — succeeded.
+- Release: [souq-style-android-build-13](https://github.com/Abomoh2027/SouqStyle-Android/releases/tag/souq-style-android-build-13).
 - APK SHA-256: `100d5b6d71180b2665e836e85de674777ea63fe978237fa03aaffc4a5c291cd6`.
 - Packaged assets verified: local UI files, active Capacitor app ID, public `apikey` header and the custom session header. The APK contains no Floot host URL and no service-role key marker.
 
 
-## Build 11 — per-variant seller inventory
+## Build 13 — per-variant seller inventory
 
-- GitHub Actions: [Build 11 succeeded](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49689076800).
-- APK: [Souq-Style-Android.apk](https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-11/Souq-Style-Android.apk), size 4,080,057 bytes.
+- GitHub Actions: [Build 13 succeeded](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49691510065).
+- APK: [Souq-Style-Android.apk](https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-13/Souq-Style-Android.apk), size 4,080,057 bytes.
 - APK SHA-256: `c29a043d2712de516794541fb9e3d109a53f70a3f61ac69f6c846dd3f42bfef1`.
 - The seller can create the product and up to 100 size/color stock combinations in one transaction. Duplicate combinations, invalid stock values and malformed color HEX values are rejected server-side.
 - New products start with zero reviews and a zero average rating; the client displays “جديد” instead of inventing a rating.
 - The workflow now runs `node --check www/app.js` before generating Android.
 - APK contents were checked: local HTML/JS/CSS, correct app ID, public `apikey`, custom `x-anqah-token`, no Floot host and no service-role marker.
+
+
+## آخر نسخة Android — Build 13 / الإصدار 1.3.0
+
+**تنزيل APK:**
+https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-13/Souq-Style-Android.apk
+
+**سجل البناء:**
+https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49691510065
+
+- بناء GitHub Actions اكتمل بنجاح، بما في ذلك `node --check www/app.js` و`assembleDebug` ونشر APK.
+- حجم APK: 4,082,015 بايت.
+- SHA-256: `24baba3899c198ba3e84fbe2feb848db1b5aaf297e856a62569ed668a161f8f1`.
+- واجهة Android محلية داخل APK؛ لا يوجد عنوان Floot في ملفات العميل أو `server.url` في إعداد Capacitor.
+- شاشة التاجر تعرض مخزون كل متغير وتسمح بالزيادة/النقص للحسابات التي تملك `inventory.manage`، مع ملاحظة تدقيق، عبر API v36 وإجراء قاعدة البيانات الرسمي.
+- تم إصلاح مشغّل حركة مخزون الفرع حتى يحدّث الصف الموجود أولاً قبل محاولة إدراج صف جديد، واختبار الزيادة والنقص ورفض الرصيد السالب داخل معاملات متراجعة.
+- قاعدة البيانات الحالية ما زالت المصدر الوحيد للحسابات والمنتجات والطلبات. لم تُجرَ أي تعديلات فعلية على مخزون العملاء أثناء الاختبارات.
+
+**ملاحظة توقيع:** سر `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط في GitHub Actions؛ قد يتطلب تثبيت Build 13 إزالة النسخة السابقة أولاً إذا اختلف توقيع Debug. إزالة التطبيق تمسح بياناته المحلية فقط، أما بيانات Supabase فتبقى.
