@@ -36,11 +36,9 @@ jobs:
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [[ -n "${ANDROID_DEBUG_KEYSTORE_BASE64:-}" ]]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
-            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          if [[ -n "${ANDROID_DEBUG_KEYSTORE_BASE64}" ]]; then
+            mkdir -p ~/.android
+            echo "${ANDROID_DEBUG_KEYSTORE_BASE64}" | base64 --decode > ~/.android/debug.keystore
             echo "Stable Android debug signing key restored."
           else
             echo "::warning title=Unstable debug signing::ANDROID_DEBUG_KEYSTORE_BASE64 is not configured. This build may use a fresh debug signing key and may not update an already-installed APK."
@@ -59,10 +57,7 @@ jobs:
         run: npx cap sync android
 
       - name: Build debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
 
       - name: Prepare APK for release
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Souq-Style-Android.apk
@@ -79,25 +74,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: souq-style-android-build-${{ github.run_number }}
-          name: Souq Style Android APK (Debug) — Build #${{ github.run_number }}
+          name: Souq Style Android APK (Debug) — Build ${{ github.run_number }}
           body: |
-            حزمة APK بواجهة محلية مضمّنة داخل التطبيق، للتثبيت والاختبار المباشر على أجهزة Android.
+            حزمة Android بواجهة محلية مضمّنة داخل APK.
 
             - اسم الملف: Souq-Style-Android.apk
             - الواجهة مضمّنة من مجلد www/ ولا تستخدم رابط Floot بعيداً أو server.url.
-            - يتصل التطبيق بمشروع Supabase الحالي عبر واجهة anqah-api والجلسات المخصصة x-anqah-token.
-            - يدعم إنشاء المنتج مع مخزون مستقل لكل تركيبة مقاس/لون حتى 100 تركيبة.
-            - يجري فحص JavaScript عبر node --check قبل بناء Android.
-            - يلزم اتصال بالإنترنت للبيانات الحية والصور البعيدة.
-            - هذه نسخة Capacitor Debug للاختبار وليست إصدار متجر Google Play أو تطبيق Kotlin أصلياً.
-
-            إذا لم يُضبط سر ANDROID_DEBUG_KEYSTORE_BASE64 في GitHub Actions، فقد يختلف توقيع Debug بين عمليات البناء. قد يتطلب التحديث فوق نسخة سابقة إزالة الإصدار القديم مرة واحدة. بيانات الحسابات والمنتجات والطلبات تبقى في قاعدة Supabase الحالية.
+            - يتصل التطبيق بمشروع Supabase الحالي عبر API anqah-api ومفتاح النشر العام apikey والجلسة المخصصة x-anqah-token.
+            - يدعم إنشاء المنتج مع خيارات مقاس/لون ومخزون لكل تركيبة.
+            - يدعم زيادة/نقص مخزون المتغيرات عبر سجل الحركات وصلاحية inventory.manage.
+            - يعرض تقرير فروقات مخزون المتجر للقراءة فقط عبر inventory.view؛ لا يقوم بتسوية تلقائية.
+            - يلزم الإنترنت للبيانات الحية والصور البعيدة.
+            - نسخة Capacitor Debug للاختبار، وليست تطبيق Kotlin أصلياً أو إصدار Google Play production.
+            - عند غياب سر ANDROID_DEBUG_KEYSTORE_BASE64 قد يختلف توقيع Debug بين البناءات، وقد يتطلب التحديث إزالة النسخة السابقة مرة واحدة.
           files: Souq-Style-Android.apk
-          draft: false
-          prerelease: false
-          make_latest: true
-          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-# Release notes: seller inventory editing uses the store-scoped adjust_workspace_inventory routine; no direct client stock writes.

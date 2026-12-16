@@ -1,38 +1,27 @@
 # anqah-api Edge Function
 
-Source mirrored byte-for-byte from the active Supabase deployment on 2026-12-16: **version 36 (ACTIVE)**.
+Active deployed version: **37 (ACTIVE)** as of 2026-12-16. Seven source files are mirrored in this directory and the route file is synchronized with the live deployment.
 
-Files: `index.ts`, `core.ts`, `db.ts`, `schema.ts`, `routes_public.ts`, `routes_orders.ts`, and `routes_admin.ts`. The source in this directory was compared with the live deployed function; all seven files match version 36 at the time of synchronization.
+## Session and permission model
 
-## Authentication and permissions
+- Gateway `verify_jwt = false` is intentional for the existing opaque app session token sent as `x-anqah-token`.
+- A Supabase public publishable key is sent separately in `apikey`.
+- Developer identity is resolved from the protected developer registry; platform administrators require explicit grants.
+- Store permissions are scoped by workspace membership. Sensitive stock changes require `inventory.manage`; stock discrepancy reads require `inventory.view`.
+- Do not put database URLs, service-role keys or other server secrets in the Android bundle or GitHub.
 
-- The gateway setting is intentionally `verify_jwt = false`. This API uses its own opaque custom session token in `x-anqah-token`; route handlers validate the session and apply permissions. Do not replace this contract with a gateway JWT requirement without changing and testing both Android and web clients.
-- The developer identity is checked against the protected `private.developer_accounts` registry, not trusted from a profile role string alone.
-- Platform administrators receive only the explicit domain permissions recorded in `public.platform_permission_grants`. A `system_admin` role by itself does not grant unrestricted developer access.
-- Store-staff permissions remain scoped to their store membership. Sensitive platform changes are audited and developer-only where required.
-- Merchant trial state, fee accrual and settlement are handled against the live database routines and authoritative `platform_fees` ledger.
+## v35 — product variant creation
 
-## Server secrets
+The products POST route accepts up to 100 validated size/color variants and inserts the product plus variant rows in one transaction. Product stock is initialized from the sum of its variants; products start with zero reviews and no synthetic rating.
 
-The function reads server-side environment variables including `ANQAH_DB_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`. Values are intentionally absent from this repository. Keep them in Supabase Function Secrets; never include service-role credentials in GitHub, Android resources or browser JavaScript.
+## v36 — stock adjustment
 
-## Deployment contract
+The products PATCH route accepts `action: "adjustVariantStock"`, product ID, optional active variant ID, integer delta and note. It requires store-scoped `inventory.manage`, sets the custom-session user's identity inside a DB transaction and calls `public.adjust_workspace_inventory`. The database records inventory movements and audit events and updates both catalog and branch inventory.
 
-The active deployed function is version 36 and currently has `verify_jwt = false`. This directory is a source mirror, not a deploy action. After changing any file here, review the diff, test it against a non-production branch where possible, and deploy explicitly to the intended Supabase project. Do not deploy an older snapshot over the active function.
+## v37 — discrepancy report
 
-## v33 cart variant update
+The products GET route accepts `inventoryReport=1` and a workspace ID. It requires `inventory.view` for that store and calls `public.inventory_discrepancies` under the current app user identity. It returns product/variant label, catalog stock, and total branch stock. This endpoint is read-only and never auto-reconciles stock.
 
-Active product variants are included in product payloads. Cart lines persist the selected `variantId`, and the API validates the selection and current stock before accepting the line. This connects the existing checkout variant stock decrement to the selected option without introducing a second database or a second session system.
+## Database fix — migration 84
 
-
-Version 34 also derives the product-level stock display from the active variant stock sum where applicable. The underlying variant quantities remain the source of truth for checkout.
-
-
-## v35 — transactional variant stock creation
-
-Product creation may now include up to 100 active size/color variant rows. The API validates labels, duplicate combinations, stock quantities, optional color HEX/SKU/barcode/image metadata, and creates the product plus variants in one database transaction. Product-level stock is initialized to the sum of variant stock. New products start with a zero rating and zero reviews; no synthetic rating is assigned.
-
-
-## v36 inventory adjustment
-
-The products PATCH endpoint accepts `action: "adjustVariantStock"`, a product ID, optional active variant ID, delta and note. The endpoint requires `inventory.manage` for the product workspace and calls the existing `public.adjust_workspace_inventory` routine inside a DB transaction after setting the authenticated custom-session user's identity. The DB routine writes the inventory movement and audit row and updates product/variant plus branch stock atomically.
+The branch inventory movement trigger now updates an existing row before attempting to insert a new one. This avoids a CHECK constraint failure when negative proposed INSERT rows are validated before ON CONFLICT processing. A rollback-only test passed for paired increase/decrease on both variant and general product stock; overdraw attempts were rejected.

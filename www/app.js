@@ -20,6 +20,8 @@
     guestCart: loadJson(GUEST_CART_KEY, []),
     orders: [],
     sellerOrders: [],
+    inventoryDiscrepancies: [],
+    inventoryReportError: "",
     notifications: [],
     unread: 0,
     admin: null,
@@ -257,6 +259,30 @@
     else state.orders = data.orders || [];
   }
 
+  async function loadInventoryDiscrepancies() {
+    state.inventoryReportError = "";
+    if (!state.user?.primaryWorkspaceId) {
+      state.inventoryDiscrepancies = [];
+      return;
+    }
+    const permissions = state.user?.permissions || [];
+    if (!isDeveloper() && !permissions.includes("inventory.view") && !permissions.includes("inventory.manage")) {
+      state.inventoryDiscrepancies = [];
+      return;
+    }
+    try {
+      const query = new URLSearchParams({
+        inventoryReport: "1",
+        workspaceId: state.user.primaryWorkspaceId,
+      });
+      const result = await api(`/api/products?${query.toString()}`);
+      state.inventoryDiscrepancies = Array.isArray(result.discrepancies) ? result.discrepancies : [];
+    } catch (error) {
+      state.inventoryDiscrepancies = [];
+      state.inventoryReportError = error.message || "تعذر تحميل تقرير فروقات المخزون";
+    }
+  }
+
   async function openRoute(route) {
     state.route = route;
     state.product = null;
@@ -277,7 +303,7 @@
         await refreshOrders(false);
       } else if (route === "seller") {
         if (!state.user) return showLogin();
-        await Promise.all([loadProducts(), refreshOrders(true)]);
+        await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]);
       } else if (route === "admin") {
         if (!state.user) return showLogin();
         state.admin = await api("/api/admin");
@@ -402,11 +428,21 @@
           return `<tr class="seller-product-row"><td><strong>${esc(p.title)}</strong></td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${variants.length === 1 && variants[0].isProductStock ? "مخزون عام" : Number(p.variants?.length || 0) + " متغير"}</td><td>${p.isPublished ? "منشور" : "مسودة"}</td></tr>${detailRows}`;
         }).join("")}</tbody></table></div>`
       : `<div class="empty-state"><strong>لا توجد منتجات منشورة لهذا المتجر بعد</strong><p>ستظهر المنتجات هنا بعد حفظها ونشرها.</p></div>`;
+    const canViewInventory = isDeveloper() || state.user?.permissions?.includes("inventory.view") || state.user?.permissions?.includes("inventory.manage");
+    const discrepancyPanel = !canViewInventory ? "" : state.inventoryReportError
+      ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>مطابقة المخزون</h2></div><button class="text-link" data-action="reload-inventory-report">إعادة المحاولة</button></div><div class="notice">${esc(state.inventoryReportError)}</div></section>`
+      : `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>فروقات رصيد الكتالوج والفروع</h2><p>${state.inventoryDiscrepancies.length ? `${state.inventoryDiscrepancies.length} حالة تحتاج مراجعة` : "لا توجد فروقات مسجلة"}</p></div><button class="text-link" data-action="reload-inventory-report">تحديث التقرير</button></div>${state.inventoryDiscrepancies.length
+          ? `<div class="notice">هذا التقرير للقراءة فقط. لا تتم تسوية الفروقات تلقائياً؛ راجع الكميات واعتمد التعديل من أدوات المخزون بعد التحقق الفعلي.</div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج / المتغير</th><th>رصيد الكتالوج</th><th>مجموع الفروع</th><th>الفرق</th></tr></thead><tbody>${state.inventoryDiscrepancies.map((item) => {
+              const diff = Number(item.branch_stock || 0) - Number(item.catalog_stock || 0);
+              return `<tr><td><strong>${esc(item.product_name || "منتج")}</strong><small class="muted">${esc(item.variant_label || "مخزون عام")}</small></td><td>${Number(item.catalog_stock || 0)}</td><td>${Number(item.branch_stock || 0)}</td><td><span class="status-pill ${diff > 0 ? "pending" : "no"}">${diff > 0 ? "+" : ""}${diff}</span></td></tr>`;
+            }).join("")}</tbody></table></div>`
+          : `<div class="success-box">أرصدة الكتالوج ومجموع مخزون الفروع متطابقة لهذا المتجر.</div>`}</section>`;
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
       ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select name="category"><option value="clothes">ملابس</option><option value="shoes">أحذية</option><option value="bags">حقائب</option><option value="cosmetics">جمال وعطور</option><option value="accessories">إكسسوارات</option></select></div><div class="field full"><label>رابط صورة المنتج (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
+      ${discrepancyPanel}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE ORDERS</span><h2>طلبات المتجر</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${renderOrders(state.sellerOrders,true)}</section>`;
   }
 
@@ -649,14 +685,15 @@
             method: "PATCH",
             body: { action: "adjustVariantStock", id: productId, variantId, delta, note },
           });
-          await loadProducts();
+          await Promise.all([loadProducts(), loadInventoryDiscrepancies()]);
           render();
           toast(`تم ${delta > 0 ? "زيادة" : "نقص"} المخزون. الرصيد الجديد: ${Number(result.stockQuantity)} قطعة.`);
         } catch (error) {
           renderStatusError(error);
         }
       }
-      else if (action === "reload-seller") { await refreshOrders(true); render(); }
+      else if (action === "reload-seller") { await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]); render(); }
+      else if (action === "reload-inventory-report") { await loadInventoryDiscrepancies(); render(); }
       else if (action === "reload-admin") { state.admin = await api("/api/admin"); render(); }
       else if (action === "retry") await openRoute(state.route);
       else if (action === "review-request") {
