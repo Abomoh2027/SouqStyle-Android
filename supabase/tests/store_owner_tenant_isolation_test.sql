@@ -166,7 +166,7 @@ select jsonb_build_object(
         and not (private.is_developer()
           or (private.is_platform_admin() and private.has_platform_permission('products.moderate')))
     ),
-  'legacy_platform_commissions_are_not_readable_from_client_api',
-    (select count(*)=0 from public.platform_commissions)
+  'legacy_platform_commissions_have_no_client_select_grant',
+    not has_table_privilege('authenticated','public.platform_commissions','SELECT')
 ) as store_owner_tenant_isolation_test;
 rollback;
