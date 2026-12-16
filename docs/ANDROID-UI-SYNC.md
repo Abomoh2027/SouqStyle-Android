@@ -62,3 +62,11 @@
 - Accounts with the store-scoped `inventory.manage` permission can increase or decrease stock with a quantity and a note.
 - Each change calls the v36 API inventory adjustment action. The database records the movement/audit event and updates the branch stock through the existing routines. The app does not directly edit stock columns.
 - API update requires internet access; no stock edit is queued offline.
+
+## Build 13 artifact verification
+
+- Run: [49691510065](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49691510065) — completed successfully.
+- Release: [souq-style-android-build-13](https://github.com/Abomoh2027/SouqStyle-Android/releases/tag/souq-style-android-build-13).
+- APK size: 4,082,015 bytes. SHA-256: `24baba3899c198ba3e84fbe2feb848db1b5aaf297e856a62569ed668a161f8f1`.
+- Package version: `1.3.0`.
+- Verified inside the APK: local `app.js`, `styles.css`, `index.html`; app ID `com.souqstyle.marketplace`; public `apikey`; custom `x-anqah-token`; inventory adjustment action and controls. No Floot host, remote `server.url`, or `service_role` marker was present in the inspected client assets.
