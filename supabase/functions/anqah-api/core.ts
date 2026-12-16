@@ -296,10 +296,22 @@ export async function getPermissions(user: any) {
   const developer = await registeredDeveloper(user);
   if (developer) user.isDeveloper = true;
   const byWorkspace: Record<string, string[]> = {};
+  // Match the database permission helper: store permissions are effective only
+  // while both the membership and the owning store are active.
   const memberships = await db
-    .select()
+    .select({
+      id: s.workspaceMembers.id,
+      workspaceId: s.workspaceMembers.workspaceId,
+      memberRole: s.workspaceMembers.memberRole,
+    })
     .from(s.workspaceMembers)
-    .where(and(eq(s.workspaceMembers.userId, user.id), eq(s.workspaceMembers.status, "active")));
+    .innerJoin(s.workspaces, eq(s.workspaces.id, s.workspaceMembers.workspaceId))
+    .where(and(
+      eq(s.workspaceMembers.userId, user.id),
+      eq(s.workspaceMembers.status, "active"),
+      eq(s.workspaces.workspaceType, "store"),
+      eq(s.workspaces.status, "active"),
+    ));
   const mems = memberships.map((m) => ({ id: m.id, workspaceId: m.workspaceId, memberRole: m.memberRole }));
 
   // Workspace membership remains the source of store-scoped permissions,
