@@ -8,6 +8,53 @@ import {
   trialInfo, settingsMap, setSetting, createProfile, hashPassword, updateSupabaseAuthPassword, STAFF_ROLES, PLATFORM_CODES,
 } from "./core.ts";
 
+
+async function getReviewModerationQueue(user: any, perms: any): Promise<Response> {
+  if (!isDeveloper(user) && !hasPerm(perms, "products.moderate")) {
+    return fail("إدارة تقييمات المنتجات تتطلب صلاحية products.moderate.", 403);
+  }
+
+  const rows = await db.select().from(s.reviews)
+    .where(eq(s.reviews.isPublished, false))
+    .orderBy(desc(s.reviews.createdAt))
+    .limit(200);
+
+  const userIds = [...new Set(rows.map((row) => row.userId).filter(Boolean))] as string[];
+  const productIds = [...new Set(rows.map((row) => row.productId).filter(Boolean))] as string[];
+
+  const [authors, products] = await Promise.all([
+    userIds.length
+      ? db.select({ id: s.profiles.id, displayName: s.profiles.displayName })
+          .from(s.profiles).where(inArray(s.profiles.id, userIds))
+      : Promise.resolve([]),
+    productIds.length
+      ? db.select({ id: s.products.id, nameAr: s.products.nameAr, images: s.products.images })
+          .from(s.products).where(inArray(s.products.id, productIds))
+      : Promise.resolve([]),
+  ]);
+
+  const authorById = new Map(authors.map((author) => [author.id, author.displayName]));
+  const productById = new Map(products.map((product) => [product.id, product]));
+
+  return json({
+    pendingCount: rows.length,
+    reviews: rows.map((review) => {
+      const product = productById.get(review.productId);
+      return {
+        id: review.id,
+        productId: review.productId,
+        orderId: review.orderId,
+        rating: Number(review.rating || 0),
+        comment: review.reviewText || "",
+        authorName: authorById.get(review.userId || "") || "عميل",
+        productTitle: product?.nameAr || "منتج",
+        imageUrl: product?.images?.[0] || "",
+        createdAt: review.createdAt,
+      };
+    }),
+  });
+}
+
 export async function adminRoute(req: Request): Promise<Response> {
   if (req.method === "GET") return adminGet(req);
   if (req.method === "POST") return adminPost(req);
@@ -43,6 +90,9 @@ async function adminGet(req: Request): Promise<Response> {
   if (!user) return fail("سجّل الدخول أولاً", 401);
 
   const perms = await getPermissions(user);
+  if (new URL(req.url).searchParams.get("reviews") === "1") {
+    return await getReviewModerationQueue(user, perms);
+  }
   const dev = isDeveloper(user);
   const plat = isPlatform(user);
   const canManageUsers = dev || hasPerm(perms, "platform.users.manage");
@@ -320,6 +370,75 @@ async function adminPost(req: Request): Promise<Response> {
   const deny = (m: string) => fail(m, 403);
 
   try {
+    if (action === "moderateReview") {
+      if (!dev && !hasPerm(perms, "products.moderate")) {
+        return deny("إدارة تقييمات المنتجات تتطلب صلاحية products.moderate.");
+      }
+      const reviewId = String(b.reviewId || "").trim();
+      const decision = String(b.decision || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)) {
+        return fail("معرّف التقييم غير صحيح.", 400);
+      }
+      if (!["approve", "reject"].includes(decision)) {
+        return fail("قرار المراجعة غير صحيح.", 400);
+      }
+
+      const result = await db.transaction(async (tx) => {
+        const [review] = await tx.select().from(s.reviews)
+          .where(eq(s.reviews.id, reviewId))
+          .for("update")
+          .limit(1);
+        if (!review) return { ok: false as const, message: "التقييم غير موجود.", status: 404 };
+        if (decision === "approve") {
+          if (!review.isPublished) {
+            await tx.update(s.reviews).set({ isPublished: true })
+              .where(and(eq(s.reviews.id, reviewId), eq(s.reviews.isPublished, false)));
+          }
+        } else {
+          if (review.isPublished) {
+            return { ok: false as const, message: "لا يمكن رفض تقييم منشور من قائمة المراجعة.", status: 409 };
+          }
+          await tx.delete(s.reviews).where(and(eq(s.reviews.id, reviewId), eq(s.reviews.isPublished, false)));
+        }
+        return {
+          ok: true as const,
+          changed: decision === "reject" || !review.isPublished,
+          userId: review.userId,
+          productId: review.productId,
+          rating: review.rating,
+        };
+      });
+
+      if (!result.ok) return fail(result.message, result.status);
+      if (result.changed) {
+        if (result.userId) {
+          await notify(
+            result.userId,
+            decision === "approve" ? "review_approved" : "review_rejected",
+            decision === "approve" ? "تم اعتماد تقييمك" : "لم يتم اعتماد تقييمك",
+            decision === "approve"
+              ? "تم اعتماد تقييمك وأصبح ظاهراً في صفحة المنتج. شكراً لمشاركتك تجربتك."
+              : "لم يجتز تقييمك المراجعة الإدارية، لذلك لم يعد ظاهراً في النظام.",
+            "product",
+            result.productId,
+          );
+        }
+        await audit(
+          user.id,
+          decision === "approve" ? "review.approved" : "review.rejected",
+          "review",
+          reviewId,
+          { decision, rating: result.rating, productId: result.productId },
+        );
+      }
+      return json({
+        ok: true,
+        changed: result.changed,
+        decision,
+        message: decision === "approve" ? "تم اعتماد التقييم." : "تم رفض التقييم وحذفه.",
+      });
+    }
+
     /* ---- customer requests a merchant space ---- */
     if (action === "requestMerchant") {
       if (user.role !== "customer") return fail("حسابك ليس عميلاً", 400);
