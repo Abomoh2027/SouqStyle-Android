@@ -9,49 +9,57 @@ import {
 } from "./core.ts";
 
 
+
 async function getReviewModerationQueue(user: any, perms: any): Promise<Response> {
-  if (!isDeveloper(user) && !hasPerm(perms, "products.moderate")) {
-    return fail("إدارة تقييمات المنتجات تتطلب صلاحية products.moderate.", 403);
-  }
-
-  const rows = await db.select().from(s.reviews)
-    .where(eq(s.reviews.isPublished, false))
-    .orderBy(desc(s.reviews.createdAt))
-    .limit(200);
-
-  const userIds = [...new Set(rows.map((row) => row.userId).filter(Boolean))] as string[];
-  const productIds = [...new Set(rows.map((row) => row.productId).filter(Boolean))] as string[];
-
-  const [authors, products] = await Promise.all([
-    userIds.length
-      ? db.select({ id: s.profiles.id, displayName: s.profiles.displayName })
-          .from(s.profiles).where(inArray(s.profiles.id, userIds))
-      : Promise.resolve([]),
-    productIds.length
-      ? db.select({ id: s.products.id, nameAr: s.products.nameAr, images: s.products.images })
-          .from(s.products).where(inArray(s.products.id, productIds))
-      : Promise.resolve([]),
+  if (!isDeveloper(user) && !hasPerm(perms, "products.moderate")) return fail("إدارة تقييمات المنتجات تتطلب صلاحية products.moderate.", 403);
+  const [pendingRows, reportRows] = await Promise.all([
+    db.select().from(s.reviews).where(eq(s.reviews.isPublished, false)).orderBy(desc(s.reviews.createdAt)).limit(200),
+    db.select({
+      id: s.reviewReports.id, reviewId: s.reviewReports.reviewId, reason: s.reviewReports.reason,
+      details: s.reviewReports.details, createdAt: s.reviewReports.createdAt,
+      reporterName: s.profiles.displayName,
+    }).from(s.reviewReports)
+      .innerJoin(s.profiles, eq(s.profiles.id, s.reviewReports.reporterId))
+      .where(eq(s.reviewReports.status, "open"))
+      .orderBy(desc(s.reviewReports.createdAt)).limit(600),
   ]);
-
-  const authorById = new Map(authors.map((author) => [author.id, author.displayName]));
-  const productById = new Map(products.map((product) => [product.id, product]));
-
+  const reviewIds = [...new Set([...pendingRows.map(x => x.id), ...reportRows.map(x => x.reviewId)])];
+  const reviews = reviewIds.length
+    ? await db.select().from(s.reviews).where(inArray(s.reviews.id, reviewIds)).orderBy(desc(s.reviews.createdAt))
+    : [];
+  const userIds = [...new Set(reviews.map(x => x.userId).filter(Boolean))] as string[];
+  const productIds = [...new Set(reviews.map(x => x.productId).filter(Boolean))] as string[];
+  const [authors, products] = await Promise.all([
+    userIds.length ? db.select({ id: s.profiles.id, displayName: s.profiles.displayName }).from(s.profiles).where(inArray(s.profiles.id, userIds)) : Promise.resolve([]),
+    productIds.length ? db.select({ id: s.products.id, nameAr: s.products.nameAr, images: s.products.images }).from(s.products).where(inArray(s.products.id, productIds)) : Promise.resolve([]),
+  ]);
+  const authorById = new Map(authors.map(x => [x.id, x.displayName]));
+  const productById = new Map(products.map(x => [x.id, x]));
+  const reportsByReview = new Map<string, typeof reportRows>();
+  for (const report of reportRows) {
+    const list = reportsByReview.get(report.reviewId) || [];
+    list.push(report);
+    reportsByReview.set(report.reviewId, list);
+  }
+  const items = reviews.map(review => {
+    const product = productById.get(review.productId);
+    const reports = reportsByReview.get(review.id) || [];
+    return {
+      id: review.id, productId: review.productId, orderId: review.orderId,
+      rating: Number(review.rating || 0), comment: review.reviewText || "",
+      authorName: authorById.get(review.userId || "") || "عميل",
+      productTitle: product?.nameAr || "منتج", imageUrl: product?.images?.[0] || "",
+      createdAt: review.createdAt, isPublished: !!review.isPublished,
+      reports: reports.map(report => ({
+        id: report.id, reason: report.reason, details: report.details || "",
+        reporterName: report.reporterName || "عميل", createdAt: report.createdAt,
+      })),
+    };
+  });
   return json({
-    pendingCount: rows.length,
-    reviews: rows.map((review) => {
-      const product = productById.get(review.productId);
-      return {
-        id: review.id,
-        productId: review.productId,
-        orderId: review.orderId,
-        rating: Number(review.rating || 0),
-        comment: review.reviewText || "",
-        authorName: authorById.get(review.userId || "") || "عميل",
-        productTitle: product?.nameAr || "منتج",
-        imageUrl: product?.images?.[0] || "",
-        createdAt: review.createdAt,
-      };
-    }),
+    pendingCount: items.filter(x => !x.isPublished && x.reports.length === 0).length,
+    reportedCount: items.filter(x => x.reports.length > 0).length,
+    reviews: items,
   });
 }
 
@@ -370,73 +378,70 @@ async function adminPost(req: Request): Promise<Response> {
   const deny = (m: string) => fail(m, 403);
 
   try {
+
     if (action === "moderateReview") {
-      if (!dev && !hasPerm(perms, "products.moderate")) {
-        return deny("إدارة تقييمات المنتجات تتطلب صلاحية products.moderate.");
-      }
+      if (!dev && !hasPerm(perms, "products.moderate")) return deny("إدارة تقييمات المنتجات تتطلب صلاحية products.moderate.");
       const reviewId = String(b.reviewId || "").trim();
       const decision = String(b.decision || "");
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)) {
-        return fail("معرّف التقييم غير صحيح.", 400);
-      }
-      if (!["approve", "reject"].includes(decision)) {
-        return fail("قرار المراجعة غير صحيح.", 400);
-      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)) return fail("معرّف التقييم غير صحيح.", 400);
+      if (!["approve", "reject", "hide", "restore", "dismiss"].includes(decision)) return fail("قرار المراجعة غير صحيح.", 400);
 
-      const result = await db.transaction(async (tx) => {
-        const [review] = await tx.select().from(s.reviews)
-          .where(eq(s.reviews.id, reviewId))
-          .for("update")
-          .limit(1);
+      const result = await db.transaction(async tx => {
+        const [review] = await tx.select().from(s.reviews).where(eq(s.reviews.id, reviewId)).for("update").limit(1);
         if (!review) return { ok: false as const, message: "التقييم غير موجود.", status: 404 };
+        const openReports = await tx.select({ id: s.reviewReports.id }).from(s.reviewReports)
+          .where(and(eq(s.reviewReports.reviewId, reviewId), eq(s.reviewReports.status, "open")));
+        let changed = false;
         if (decision === "approve") {
-          if (!review.isPublished) {
-            await tx.update(s.reviews).set({ isPublished: true })
-              .where(and(eq(s.reviews.id, reviewId), eq(s.reviews.isPublished, false)));
-          }
+          if (review.isPublished || openReports.length) return { ok: false as const, message: "هذا التقييم ليس ضمن قائمة الاعتماد العادية؛ استخدم إجراءات البلاغات.", status: 409 };
+          await tx.update(s.reviews).set({ isPublished: true }).where(and(eq(s.reviews.id, reviewId), eq(s.reviews.isPublished, false)));
+          changed = true;
+        } else if (decision === "reject") {
+          if (review.isPublished) return { ok: false as const, message: "لا يمكن حذف تقييم منشور من إجراء الرفض؛ أخفه أولاً.", status: 409 };
+          await tx.delete(s.reviews).where(eq(s.reviews.id, reviewId));
+          changed = true;
+        } else if (decision === "hide") {
+          if (!review.isPublished) return { ok: false as const, message: "التقييم مخفي بالفعل.", status: 409 };
+          await tx.update(s.reviews).set({ isPublished: false }).where(eq(s.reviews.id, reviewId));
+          if (openReports.length) await tx.update(s.reviewReports).set({ status: "actioned", resolvedBy: user.id, resolvedAt: new Date() })
+            .where(and(eq(s.reviewReports.reviewId, reviewId), eq(s.reviewReports.status, "open")));
+          changed = true;
+        } else if (decision === "restore") {
+          if (review.isPublished) return { ok: false as const, message: "التقييم منشور بالفعل.", status: 409 };
+          await tx.update(s.reviews).set({ isPublished: true }).where(eq(s.reviews.id, reviewId));
+          if (openReports.length) await tx.update(s.reviewReports).set({ status: "dismissed", resolvedBy: user.id, resolvedAt: new Date() })
+            .where(and(eq(s.reviewReports.reviewId, reviewId), eq(s.reviewReports.status, "open")));
+          changed = true;
         } else {
-          if (review.isPublished) {
-            return { ok: false as const, message: "لا يمكن رفض تقييم منشور من قائمة المراجعة.", status: 409 };
-          }
-          await tx.delete(s.reviews).where(and(eq(s.reviews.id, reviewId), eq(s.reviews.isPublished, false)));
+          if (!openReports.length) return { ok: false as const, message: "لا توجد بلاغات مفتوحة لهذا التقييم.", status: 409 };
+          await tx.update(s.reviewReports).set({ status: "dismissed", resolvedBy: user.id, resolvedAt: new Date() })
+            .where(and(eq(s.reviewReports.reviewId, reviewId), eq(s.reviewReports.status, "open")));
+          changed = true;
         }
         return {
-          ok: true as const,
-          changed: decision === "reject" || !review.isPublished,
-          userId: review.userId,
-          productId: review.productId,
-          rating: review.rating,
+          ok: true as const, changed, userId: review.userId, productId: review.productId, rating: review.rating,
+          isPublished: decision === "approve" || decision === "restore" ? true : decision === "reject" || decision === "hide" ? false : !!review.isPublished,
         };
       });
-
       if (!result.ok) return fail(result.message, result.status);
       if (result.changed) {
-        if (result.userId) {
-          await notify(
-            result.userId,
-            decision === "approve" ? "review_approved" : "review_rejected",
-            decision === "approve" ? "تم اعتماد تقييمك" : "لم يتم اعتماد تقييمك",
-            decision === "approve"
-              ? "تم اعتماد تقييمك وأصبح ظاهراً في صفحة المنتج. شكراً لمشاركتك تجربتك."
-              : "لم يجتز تقييمك المراجعة الإدارية، لذلك لم يعد ظاهراً في النظام.",
-            "product",
-            result.productId,
-          );
+        if (result.userId && decision !== "dismiss") {
+          const title = decision === "approve" ? "تم اعتماد تقييمك" : decision === "reject" ? "لم يتم اعتماد تقييمك" : decision === "hide" ? "تم إخفاء تقييمك" : "تمت إعادة نشر تقييمك";
+          const body = decision === "approve" ? "تم اعتماد تقييمك وأصبح ظاهراً في صفحة المنتج. شكراً لمشاركتك تجربتك."
+            : decision === "reject" ? "لم يجتز تقييمك المراجعة الإدارية، لذلك تم حذفه."
+            : decision === "hide" ? "تم إخفاء تقييمك بعد مراجعة البلاغات الواردة عليه."
+            : "راجعت الإدارة البلاغات وقررت إعادة نشر تقييمك.";
+          await notify(result.userId, "review_moderated", title, body, "product", result.productId);
         }
-        await audit(
-          user.id,
-          decision === "approve" ? "review.approved" : "review.rejected",
-          "review",
-          reviewId,
-          { decision, rating: result.rating, productId: result.productId },
-        );
+        await audit(user.id, `review.${decision}`, "review", reviewId, { decision, rating: result.rating, productId: result.productId });
       }
-      return json({
-        ok: true,
-        changed: result.changed,
-        decision,
-        message: decision === "approve" ? "تم اعتماد التقييم." : "تم رفض التقييم وحذفه.",
-      });
+      const messages: Record<string, string> = {
+        approve: "تم اعتماد التقييم.", reject: "تم رفض التقييم وحذفه.",
+        hide: "تم إخفاء التقييم وإغلاق البلاغات المفتوحة المرتبطة به.",
+        restore: "تمت إعادة نشر التقييم وإغلاق البلاغات المفتوحة باعتبارها غير مؤيدة.",
+        dismiss: "تم إغلاق البلاغات دون تغيير حالة ظهور التقييم.",
+      };
+      return json({ ok: true, changed: result.changed, decision, isPublished: result.isPublished, message: messages[decision] });
     }
 
     /* ---- customer requests a merchant space ---- */
