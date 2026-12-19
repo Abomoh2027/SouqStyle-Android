@@ -505,6 +505,19 @@
     modal("إنشاء حساب جديد", `<form id="signup-form" class="form-grid"><div class="field full"><label>الاسم الكامل</label><input name="name" required maxlength="120"></div><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>رقم الهاتف</label><input name="phone" type="tel" autocomplete="tel"></div><div class="field full"><label>كلمة المرور (6 أحرف على الأقل)</label><input name="password" type="password" minlength="6" autocomplete="new-password" required></div><div class="field full"><button class="btn" type="submit">إنشاء الحساب</button></div></form><p class="muted">بإنشاء الحساب توافق على استخدام خدمات التطبيق لإدارة الحساب والطلبات.</p>`);
   }
 
+
+  function renderReviewSection(product) {
+    const items = state.productReviews.length
+      ? state.productReviews.slice(0, 5).map((review) =>
+        "<article class=\"review-item\"><strong>" + esc(review.userName || "عميل") + "</strong> <span class=\"review-stars\">" + "★".repeat(Number(review.rating || 0)) + "</span><p>" + esc(review.comment || "") + "</p></article>"
+      ).join("")
+      : "<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>";
+    const form = state.user
+      ? "<div class=\"review-submit\"><h4>شارك تجربتك</h4><p class=\"muted\">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id=\"product-review-form\" class=\"form-grid\"><input type=\"hidden\" name=\"productId\" value=\"" + esc(product.id) + "\"><div class=\"field full\"><label>تقييمك</label><select name=\"rating\" required><option value=\"5\">★★★★★ — ممتاز جداً</option><option value=\"4\">★★★★☆ — جيد جداً</option><option value=\"3\">★★★☆☆ — جيد</option><option value=\"2\">★★☆☆☆ — مقبول</option><option value=\"1\">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class=\"field full\"><label>تعليقك</label><textarea name=\"comment\" required maxlength=\"2000\" placeholder=\"شارك تجربتك مع المنتج...\"></textarea></div><div class=\"field full\"><button class=\"btn\" type=\"submit\">إرسال التقييم للمراجعة</button></div></form></div>"
+      : "<div class=\"review-submit\"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class=\"btn soft small\" type=\"button\" data-action=\"review-login\">تسجيل الدخول</button></div>";
+    return "<section class=\"panel\" style=\"margin-top:18px\"><h3>تقييمات العملاء</h3>" + items + form + "</section>";
+  }
+
   async function showProduct(id) {
     try {
       const data = await api(`/api/products?id=${encodeURIComponent(id)}`);
@@ -521,7 +534,7 @@
       ${Array.isArray(p.variants)&&p.variants.length?`<b style="font-size:11px">اختر المقاس واللون المتاح</b><div class="choice-row">${p.variants.map(v=>{const label=[v.colorLabel,v.sizeLabel].filter(Boolean).join(" / ")||"خيار متاح";const stock=Number(v.stockQuantity||0);return `<button class="choice" data-action="select-variant" data-variant-id="${esc(v.id)}" data-size="${esc(v.sizeLabel||"")}" data-color="${esc(v.colorLabel||"")}" ${stock<=0?"disabled":""}>${esc(label)} · ${stock}</button>`;}).join("")}</div>`:`${sizes.length?`<b style="font-size:11px">المقاس</b><div class="choice-row">${sizes.map(s=>`<button class="choice" data-action="select-size" data-value="${esc(s)}">${esc(s)}</button>`).join("")}</div>`:""}
       ${colors.length?`<b style="font-size:11px">اللون</b><div class="choice-row">${colors.map(c=>`<button class="choice" data-action="select-color" data-value="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}`}
       <button class="btn" style="width:100%" data-action="detail-add" data-id="${esc(p.id)}">أضف إلى السلة</button></div></div>
-      <section class="panel" style="margin-top:18px"><h3>تقييمات العملاء</h3>${state.productReviews.length?state.productReviews.slice(0,5).map(r=>`<p><b>${esc(r.userName||"عميل")}</b> · ${"★".repeat(Number(r.rating||0))}<br>${esc(r.comment||"")}</p>`).join(""):`<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>`}</section>`);
+      ${renderReviewSection(p)}`);
     } catch (error) { toast(error.message, true); }
   }
 
@@ -621,6 +634,7 @@
       if (action === "close-modal") modalRoot.innerHTML = "";
       else if (action === "login") showLogin();
       else if (action === "signup") showSignup();
+      else if (action === "review-login") showLogin();
       else if (action === "logout") {
         try { await api("/api/auth", { method: "POST", body: { action: "logout" } }); } catch (error) { console.warn(error); }
         clearAuth(); toast("تم تسجيل الخروج."); await openRoute("home");
@@ -725,7 +739,19 @@
     const submit = form.querySelector('[type="submit"]');
     if (submit) { submit.disabled = true; submit.dataset.original = submit.textContent; submit.textContent = "جارٍ التنفيذ..."; }
     try {
-      if (form.id === "search-form") {
+      if (form.id === "product-review-form") {
+        const result = await api("/api/reviews", {
+          method: "POST",
+          body: {
+            productId: String(values.productId || ""),
+            rating: Number(values.rating || 0),
+            comment: String(values.comment || "").trim(),
+          },
+        });
+        modal("تم استلام تقييمك", "<div class=\"success-box\">" + esc(result.message || "تم استلام تقييمك وسيظهر بعد مراجعته واعتماده.") + "</div><p class=\"muted\">لن يظهر التقييم للزوار قبل اعتماده.</p><button class=\"btn\" type=\"button\" data-action=\"close-modal\">إغلاق</button>");
+        toast(result.message || "تم إرسال التقييم للمراجعة.");
+      }
+      else if (form.id === "search-form") {
         state.search = document.getElementById("global-search").value || "";
         if (!state.products.length) await loadProducts();
         if (state.route !== "home" && !["offers","stores"].includes(state.route)) state.route="home";
