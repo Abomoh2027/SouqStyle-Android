@@ -471,17 +471,27 @@
     const platformCodes = (data.catalog || []).filter((p) => !p.delegable && (p.code.startsWith("platform.") || ["stores.view_all","orders.view_all","products.moderate"].includes(p.code)));
     const admins = (data.users || []).filter((u) => ["admin","system_admin"].includes(u.role));
     const reviewRows = state.adminReviews?.reviews || [];
-    const reviewPanel = canModerateProductReviews() ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">CUSTOMER REVIEWS</span><h2>مراجعة تقييمات العملاء</h2><p>التقييمات الجديدة لا تظهر للزوار قبل اعتمادها.</p></div><button class="text-link" data-action="reload-admin">تحديث</button></div>
-      <div class="stats-grid"><div class="stat-card"><small>تقييمات بانتظار المراجعة</small><strong>${Number(state.adminReviews?.pendingCount ?? reviewRows.length)}</strong></div></div>
-      ${state.adminReviews?.error ? `<div class="error-box">${esc(state.adminReviews.error)}</div>` : reviewRows.length ? reviewRows.map((review) => `<article class="request-card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${esc(review.productTitle || "منتج")}</h3><span class="status-pill pending">بانتظار المراجعة</span></div>
-        <div style="display:flex;align-items:center;gap:12px;margin:9px 0">
-          ${review.imageUrl ? `<img src="${esc(review.imageUrl)}" alt="${esc(review.productTitle || "المنتج")}" style="width:62px;height:72px;object-fit:cover;border-radius:9px;background:#eee">` : ""}
-          <div><b>${esc(review.authorName || "عميل")}</b><p style="margin:4px 0;color:var(--gold)">${"★".repeat(Math.max(0,Math.min(5,Number(review.rating||0))))}${"☆".repeat(5-Math.max(0,Math.min(5,Number(review.rating||0))))}</p><small class="muted">${dateLabel(review.createdAt)}</small></div>
-        </div>
-        <p>${esc(review.comment || "بدون تعليق مكتوب")}</p>
-        <div class="request-actions"><button class="btn small" data-action="moderate-product-review" data-decision="approve" data-id="${esc(review.id)}">اعتماد ونشر</button><button class="btn small danger" data-action="moderate-product-review" data-decision="reject" data-id="${esc(review.id)}">رفض وحذف</button></div>
-      </article>`).join("") : `<div class="empty-state"><strong>لا توجد تقييمات معلقة</strong><p>ستظهر هنا تقييمات المشترين بعد إرسالها من صفحة المنتج.</p></div>`}
+    const reportReasonText = { spam:"إعلان أو محتوى مزعج", offensive:"محتوى مسيء", irrelevant:"لا علاقة له بالمنتج", fake:"تقييم مزيّف", other:"سبب آخر" };
+    const reviewPanel = canModerateProductReviews() ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">CUSTOMER REVIEWS</span><h2>مراجعة تقييمات العملاء والبلاغات</h2><p>تُعتمد التقييمات الجديدة، وتراجع البلاغات الواردة عن التقييمات المنشورة.</p></div><button class="text-link" data-action="reload-admin">تحديث</button></div>
+      <div class="stats-grid"><div class="stat-card"><small>تقييمات بانتظار الاعتماد</small><strong>${Number(state.adminReviews?.pendingCount || 0)}</strong></div><div class="stat-card"><small>تقييمات عليها بلاغات مفتوحة</small><strong>${Number(state.adminReviews?.reportedCount || 0)}</strong></div></div>
+      ${state.adminReviews?.error ? `<div class="error-box">${esc(state.adminReviews.error)}</div>` : reviewRows.length ? reviewRows.map((review) => {
+        const reports = Array.isArray(review.reports) ? review.reports : [];
+        const isReported = reports.length > 0;
+        const statusText = isReported ? (review.isPublished ? "منشور وعليه بلاغات" : "مخفي مؤقتاً بسبب البلاغات") : "بانتظار الاعتماد";
+        let actions = "";
+        if (!isReported) actions = `<button class="btn small" data-action="moderate-product-review" data-decision="approve" data-id="${esc(review.id)}">اعتماد ونشر</button><button class="btn small danger" data-action="moderate-product-review" data-decision="reject" data-id="${esc(review.id)}">رفض وحذف</button>`;
+        else if (review.isPublished) actions = `<button class="btn small danger" data-action="moderate-product-review" data-decision="hide" data-id="${esc(review.id)}">إخفاء التقييم</button><button class="btn small soft" data-action="moderate-product-review" data-decision="dismiss" data-id="${esc(review.id)}">تجاهل البلاغات</button>`;
+        else actions = `<button class="btn small" data-action="moderate-product-review" data-decision="restore" data-id="${esc(review.id)}">إعادة نشر التقييم</button><button class="btn small soft" data-action="moderate-product-review" data-decision="dismiss" data-id="${esc(review.id)}">إغلاق البلاغات</button><button class="btn small danger" data-action="moderate-product-review" data-decision="reject" data-id="${esc(review.id)}">حذف التقييم نهائياً</button>`;
+        return `<article class="request-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${esc(review.productTitle || "منتج")}</h3><span class="status-pill pending">${statusText}</span></div>
+          <div style="display:flex;align-items:center;gap:12px;margin:9px 0">${review.imageUrl ? `<img src="${esc(review.imageUrl)}" alt="${esc(review.productTitle || "المنتج")}" style="width:62px;height:72px;object-fit:cover;border-radius:9px;background:#eee">` : ""}
+            <div><b>${esc(review.authorName || "عميل")}</b><p style="margin:4px 0;color:var(--gold)">${"★".repeat(Math.max(0,Math.min(5,Number(review.rating||0))))}${"☆".repeat(5-Math.max(0,Math.min(5,Number(review.rating||0))))}</p><small class="muted">${dateLabel(review.createdAt)}</small></div>
+          </div>
+          <p>${esc(review.comment || "بدون تعليق مكتوب")}</p>
+          ${isReported ? `<div class="notice" style="margin:10px 0"><strong>${reports.length} بلاغ مفتوح</strong><ul>${reports.map(report => `<li><b>${esc(reportReasonText[report.reason] || report.reason)}</b>${report.details ? " — " + esc(report.details) : ""} <small>· ${esc(report.reporterName || "عميل")} · ${dateLabel(report.createdAt)}</small></li>`).join("")}</ul></div>` : ""}
+          <div class="request-actions">${actions}</div>
+        </article>`;
+      }).join("") : `<div class="empty-state"><strong>لا توجد تقييمات بانتظار المراجعة أو بلاغات مفتوحة</strong><p>ستظهر هنا التقييمات الجديدة والبلاغات التي يرسلها العملاء.</p></div>`}
     </section>` : "";
     return `<div class="page-title"><span class="section-kicker">CONTROL CENTER</span><h1>لوحة إدارة المنصة</h1><p>البيانات المعروضة مقيدة بالمنح والصلاحيات الفعلية لهذا الحساب.</p></div>
       <div class="stats-grid"><div class="stat-card"><small>المستخدمون</small><strong>${Number(stats.users||0)}</strong></div><div class="stat-card"><small>التجار</small><strong>${Number(stats.merchants||0)}</strong></div><div class="stat-card"><small>العملاء</small><strong>${Number(stats.customers||0)}</strong></div><div class="stat-card"><small>طلبات بانتظار الاعتماد</small><strong>${Number(stats.pendingMerchants||0)}</strong></div></div>
@@ -536,9 +546,12 @@
 
   function renderReviewSection(product) {
     const items = state.productReviews.length
-      ? state.productReviews.slice(0, 5).map((review) =>
-        "<article class=\"review-item\"><strong>" + esc(review.userName || "عميل") + "</strong> <span class=\"review-stars\">" + "★".repeat(Number(review.rating || 0)) + "</span><p>" + esc(review.comment || "") + "</p></article>"
-      ).join("")
+      ? state.productReviews.slice(0, 5).map((review) => {
+          const reportButton = state.user && !review.isMine
+            ? "<button class=\"text-link small\" type=\"button\" data-action=\"report-review\" data-id=\"" + esc(review.id) + "\">الإبلاغ عن التقييم</button>"
+            : "";
+          return "<article class=\"review-item\"><strong>" + esc(review.userName || "عميل") + "</strong> <span class=\"review-stars\">" + "★".repeat(Number(review.rating || 0)) + "</span><p>" + esc(review.comment || "") + "</p>" + reportButton + "</article>";
+        }).join("")
       : "<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>";
     const form = state.user
       ? "<div class=\"review-submit\"><h4>شارك تجربتك</h4><p class=\"muted\">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id=\"product-review-form\" class=\"form-grid\"><input type=\"hidden\" name=\"productId\" value=\"" + esc(product.id) + "\"><div class=\"field full\"><label>تقييمك</label><select name=\"rating\" required><option value=\"5\">★★★★★ — ممتاز جداً</option><option value=\"4\">★★★★☆ — جيد جداً</option><option value=\"3\">★★★☆☆ — جيد</option><option value=\"2\">★★☆☆☆ — مقبول</option><option value=\"1\">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class=\"field full\"><label>تعليقك</label><textarea name=\"comment\" required maxlength=\"2000\" placeholder=\"شارك تجربتك مع المنتج...\"></textarea></div><div class=\"field full\"><button class=\"btn\" type=\"submit\">إرسال التقييم للمراجعة</button></div></form></div>"
@@ -663,6 +676,15 @@
       else if (action === "login") showLogin();
       else if (action === "signup") showSignup();
       else if (action === "review-login") showLogin();
+      else if (action === "report-review") {
+        if (!state.user) { showLogin(); return; }
+        modal("الإبلاغ عن تقييم", "<p class=\"muted\">سيُراجع البلاغ من فريق الإشراف. يُخفى التقييم مؤقتاً فقط عند بلوغ ثلاثة بلاغات مفتوحة من عملاء مختلفين.</p>" +
+          "<form id=\"product-review-report-form\" class=\"form-grid\">" +
+          "<input type=\"hidden\" name=\"reviewId\" value=\"" + esc(target.dataset.id) + "\">" +
+          "<div class=\"field full\"><label>سبب البلاغ</label><select name=\"reason\" required><option value=\"spam\">إعلان أو محتوى مزعج</option><option value=\"offensive\">محتوى مسيء</option><option value=\"irrelevant\">لا علاقة له بالمنتج</option><option value=\"fake\">تقييم مزيّف</option><option value=\"other\">سبب آخر</option></select></div>" +
+          "<div class=\"field full\"><label>تفاصيل إضافية (اختياري)</label><textarea name=\"details\" maxlength=\"500\" placeholder=\"وضّح سبب البلاغ...\"></textarea></div>" +
+          "<div class=\"field full\"><button class=\"btn\" type=\"submit\">إرسال البلاغ</button></div></form>");
+      }
       else if (action === "logout") {
         try { await api("/api/auth", { method: "POST", body: { action: "logout" } }); } catch (error) { console.warn(error); }
         clearAuth(); toast("تم تسجيل الخروج."); await openRoute("home");
@@ -778,7 +800,16 @@
     const submit = form.querySelector('[type="submit"]');
     if (submit) { submit.disabled = true; submit.dataset.original = submit.textContent; submit.textContent = "جارٍ التنفيذ..."; }
     try {
-      if (form.id === "product-review-form") {
+      if (form.id === "product-review-report-form") {
+        const result = await api("/api/reviews", {
+          method: "POST",
+          body: { action: "report", reviewId: String(values.reviewId || ""), reason: String(values.reason || ""), details: String(values.details || "").trim() },
+        });
+        modal("تم استلام البلاغ", "<div class=\"success-box\">" + esc(result.message || "تم إرسال البلاغ إلى فريق الإشراف.") + "</div><button class=\"btn\" type=\"button\" data-action=\"close-modal\">إغلاق</button>");
+        toast(result.message || "تم إرسال البلاغ.");
+        if (result.hidden && state.product?.id) await showProduct(state.product.id);
+      }
+      else if (form.id === "product-review-form") {
         const result = await api("/api/reviews", {
           method: "POST",
           body: {
