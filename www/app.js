@@ -471,6 +471,11 @@
     const platformCodes = (data.catalog || []).filter((p) => !p.delegable && (p.code.startsWith("platform.") || ["stores.view_all","orders.view_all","products.moderate"].includes(p.code)));
     const admins = (data.users || []).filter((u) => ["admin","system_admin"].includes(u.role));
     const reviewRows = state.adminReviews?.reviews || [];
+    const historyRows = state.adminReviews?.history || [];
+    const decisionLabels = { approve:"اعتماد ونشر", reject:"رفض وحذف", hide:"إخفاء", restore:"إعادة نشر", dismiss:"إغلاق البلاغات" };
+    const historyPanel = '<div class="review-history"><div class="section-head"><div><span class="section-kicker">MODERATION AUDIT</span><h3>السجل التاريخي لقرارات الإشراف</h3><p>سجل للقرارات الإدارية السابقة، مع اسم المشرف ووقت القرار.</p></div><span class="status-pill">' + historyRows.length + ' قرار</span></div>' +
+      (historyRows.length ? historyRows.map((entry) => '<article class="review-history-item"><div class="review-history-heading"><strong>' + esc(decisionLabels[entry.decision] || entry.action || "قرار إشراف") + '</strong><small>' + dateLabel(entry.createdAt) + '</small></div><p><b>المنتج:</b> ' + esc(entry.productTitle || "منتج") + ' · <b>صاحب التقييم:</b> ' + esc(entry.reviewerName || "عميل") + '</p><p><b>اتخذ القرار:</b> ' + esc(entry.actorName || "مشرف") + ' · <b>النجوم:</b> ' + Number(entry.rating || 0) + ' · <b>الصور:</b> ' + Number(entry.imageCount || 0) + '</p>' + (entry.commentPreview ? '<blockquote>' + esc(entry.commentPreview) + '</blockquote>' : "") + '<small class="muted">معرّف التقييم: ' + esc(String(entry.reviewId || "").slice(0, 8)) + '</small></article>').join("") : '<div class="empty-state"><strong>لا توجد قرارات إشراف مسجلة حتى الآن</strong><p>ستظهر هنا كل قرارات الاعتماد والرفض والإخفاء وإعادة النشر وإغلاق البلاغات.</p></div>') +
+      '</div>';
     const reportReasonText = { spam:"إعلان أو محتوى مزعج", offensive:"محتوى مسيء", irrelevant:"لا علاقة له بالمنتج", fake:"تقييم مزيّف", other:"سبب آخر" };
     const reviewPanel = canModerateProductReviews() ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">CUSTOMER REVIEWS</span><h2>مراجعة تقييمات العملاء والبلاغات</h2><p>تُعتمد التقييمات الجديدة، وتراجع البلاغات الواردة عن التقييمات المنشورة.</p></div><button class="text-link" data-action="reload-admin">تحديث</button></div>
       <div class="stats-grid"><div class="stat-card"><small>تقييمات بانتظار الاعتماد</small><strong>${Number(state.adminReviews?.pendingCount || 0)}</strong></div><div class="stat-card"><small>تقييمات عليها بلاغات مفتوحة</small><strong>${Number(state.adminReviews?.reportedCount || 0)}</strong></div></div>
@@ -482,16 +487,22 @@
         if (!isReported) actions = `<button class="btn small" data-action="moderate-product-review" data-decision="approve" data-id="${esc(review.id)}">اعتماد ونشر</button><button class="btn small danger" data-action="moderate-product-review" data-decision="reject" data-id="${esc(review.id)}">رفض وحذف</button>`;
         else if (review.isPublished) actions = `<button class="btn small danger" data-action="moderate-product-review" data-decision="hide" data-id="${esc(review.id)}">إخفاء التقييم</button><button class="btn small soft" data-action="moderate-product-review" data-decision="dismiss" data-id="${esc(review.id)}">تجاهل البلاغات</button>`;
         else actions = `<button class="btn small" data-action="moderate-product-review" data-decision="restore" data-id="${esc(review.id)}">إعادة نشر التقييم</button><button class="btn small soft" data-action="moderate-product-review" data-decision="dismiss" data-id="${esc(review.id)}">إغلاق البلاغات</button><button class="btn small danger" data-action="moderate-product-review" data-decision="reject" data-id="${esc(review.id)}">حذف التقييم نهائياً</button>`;
+        const reviewPhotos = Array.isArray(review.images) ? review.images.slice(0, 3).map((url, index) =>
+          '<button class="review-photo-button" type="button" data-action="preview-review-image" data-url="' + esc(url) + '" aria-label="معاينة صورة التقييم ' + (index + 1) + '"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم" loading="lazy"></button>'
+        ).join("") : "";
+        const reviewGallery = reviewPhotos ? '<div class="review-image-gallery">' + reviewPhotos + '</div>' : "";
         return `<article class="request-card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${esc(review.productTitle || "منتج")}</h3><span class="status-pill pending">${statusText}</span></div>
           <div style="display:flex;align-items:center;gap:12px;margin:9px 0">${review.imageUrl ? `<img src="${esc(review.imageUrl)}" alt="${esc(review.productTitle || "المنتج")}" style="width:62px;height:72px;object-fit:cover;border-radius:9px;background:#eee">` : ""}
             <div><b>${esc(review.authorName || "عميل")}</b><p style="margin:4px 0;color:var(--gold)">${"★".repeat(Math.max(0,Math.min(5,Number(review.rating||0))))}${"☆".repeat(5-Math.max(0,Math.min(5,Number(review.rating||0))))}</p><small class="muted">${dateLabel(review.createdAt)}</small></div>
           </div>
           <p>${esc(review.comment || "بدون تعليق مكتوب")}</p>
+          ${reviewGallery}
           ${isReported ? `<div class="notice" style="margin:10px 0"><strong>${reports.length} بلاغ مفتوح</strong><ul>${reports.map(report => `<li><b>${esc(reportReasonText[report.reason] || report.reason)}</b>${report.details ? " — " + esc(report.details) : ""} <small>· ${esc(report.reporterName || "عميل")} · ${dateLabel(report.createdAt)}</small></li>`).join("")}</ul></div>` : ""}
           <div class="request-actions">${actions}</div>
         </article>`;
       }).join("") : `<div class="empty-state"><strong>لا توجد تقييمات بانتظار المراجعة أو بلاغات مفتوحة</strong><p>ستظهر هنا التقييمات الجديدة والبلاغات التي يرسلها العملاء.</p></div>`}
+      ${historyPanel}
     </section>` : "";
     return `<div class="page-title"><span class="section-kicker">CONTROL CENTER</span><h1>لوحة إدارة المنصة</h1><p>البيانات المعروضة مقيدة بالمنح والصلاحيات الفعلية لهذا الحساب.</p></div>
       <div class="stats-grid"><div class="stat-card"><small>المستخدمون</small><strong>${Number(stats.users||0)}</strong></div><div class="stat-card"><small>التجار</small><strong>${Number(stats.merchants||0)}</strong></div><div class="stat-card"><small>العملاء</small><strong>${Number(stats.customers||0)}</strong></div><div class="stat-card"><small>طلبات بانتظار الاعتماد</small><strong>${Number(stats.pendingMerchants||0)}</strong></div></div>
@@ -544,19 +555,73 @@
   }
 
 
+  async function reviewBlobToDataUrl(blob) {
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("تعذرت قراءة الصورة المختارة."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function compressReviewPhoto(file) {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () => reject(new Error("تعذر فتح إحدى الصور. اختر صورة سليمة بصيغة JPG أو PNG أو WebP."));
+        element.src = objectUrl;
+      });
+      const attempts = [
+        { maxSide: 1600, quality: 0.82 },
+        { maxSide: 1400, quality: 0.76 },
+        { maxSide: 1200, quality: 0.70 },
+        { maxSide: 1000, quality: 0.64 },
+      ];
+      for (const attempt of attempts) {
+        const scale = Math.min(1, attempt.maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("ميزة معالجة الصور غير متاحة على هذا الجهاز.");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", attempt.quality));
+        if (blob && blob.size <= 1_258_291) return await reviewBlobToDataUrl(blob);
+      }
+      throw new Error("تعذر ضغط الصورة إلى الحجم المسموح. اختر صورة أصغر أو أقل دقة.");
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  function renderReviewImagePreviews(input) {
+    const container = input?.closest("form")?.querySelector("#review-image-preview");
+    if (!container) return;
+    const images = Array.isArray(input._souqPreparedImages) ? input._souqPreparedImages : [];
+    container.innerHTML = images.map((url, index) =>
+      '<div class="review-upload-thumb"><img src="' + esc(url) + '" alt="صورة التقييم ' + (index + 1) + '"><button type="button" class="review-remove-image" data-action="remove-review-image" data-index="' + index + '" aria-label="حذف الصورة">×</button></div>'
+    ).join("");
+  }
+
   function renderReviewSection(product) {
     const items = state.productReviews.length
       ? state.productReviews.slice(0, 5).map((review) => {
           const reportButton = state.user && review.canReport
-            ? "<button class=\"text-link small\" type=\"button\" data-action=\"report-review\" data-id=\"" + esc(review.id) + "\">الإبلاغ عن التقييم</button>"
+            ? '<button class="text-link small" type="button" data-action="report-review" data-id="' + esc(review.id) + '">الإبلاغ عن التقييم</button>'
             : "";
-          return "<article class=\"review-item\"><strong>" + esc(review.userName || "عميل") + "</strong> <span class=\"review-stars\">" + "★".repeat(Number(review.rating || 0)) + "</span><p>" + esc(review.comment || "") + "</p>" + reportButton + "</article>";
+          const photos = Array.isArray(review.images) ? review.images.slice(0, 3).map((url, index) =>
+            '<button class="review-photo-button" type="button" data-action="preview-review-image" data-url="' + esc(url) + '" aria-label="معاينة صورة التقييم ' + (index + 1) + '"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم" loading="lazy"></button>'
+          ).join("") : "";
+          const gallery = photos ? '<div class="review-image-gallery">' + photos + '</div>' : "";
+          return '<article class="review-item"><strong>' + esc(review.userName || "عميل") + '</strong> <span class="review-stars">' + "★".repeat(Number(review.rating || 0)) + '</span><p>' + esc(review.comment || "") + '</p>' + gallery + reportButton + '</article>';
         }).join("")
       : "<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>";
     const form = state.user
-      ? "<div class=\"review-submit\"><h4>شارك تجربتك</h4><p class=\"muted\">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id=\"product-review-form\" class=\"form-grid\"><input type=\"hidden\" name=\"productId\" value=\"" + esc(product.id) + "\"><div class=\"field full\"><label>تقييمك</label><select name=\"rating\" required><option value=\"5\">★★★★★ — ممتاز جداً</option><option value=\"4\">★★★★☆ — جيد جداً</option><option value=\"3\">★★★☆☆ — جيد</option><option value=\"2\">★★☆☆☆ — مقبول</option><option value=\"1\">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class=\"field full\"><label>تعليقك</label><textarea name=\"comment\" required maxlength=\"2000\" placeholder=\"شارك تجربتك مع المنتج...\"></textarea></div><div class=\"field full\"><button class=\"btn\" type=\"submit\">إرسال التقييم للمراجعة</button></div></form></div>"
-      : "<div class=\"review-submit\"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class=\"btn soft small\" type=\"button\" data-action=\"review-login\">تسجيل الدخول</button></div>";
-    return "<section class=\"panel\" style=\"margin-top:18px\"><h3>تقييمات العملاء</h3>" + items + form + "</section>";
+      ? '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '"><div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div><div class="field full"><label>صور توضح تجربتك (اختياري)</label><input id="review-images-input" name="reviewImages" type="file" accept="image/jpeg,image/png,image/webp" multiple><small class="muted">حتى 3 صور. تُضغط الصور تلقائياً قبل رفعها إلى التخزين الآمن.</small><div id="review-image-preview" class="review-upload-preview"></div></div><div class="field full"><button class="btn" type="submit">إرسال التقييم للمراجعة</button></div></form></div>'
+      : '<div class="review-submit"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class="btn soft small" type="button" data-action="review-login">تسجيل الدخول</button></div>';
+    return '<section class="panel" style="margin-top:18px"><h3>تقييمات العملاء</h3>' + items + form + '</section>';
   }
 
   async function showProduct(id) {
@@ -673,6 +738,18 @@
     const action = target.dataset.action;
     try {
       if (action === "close-modal") modalRoot.innerHTML = "";
+      else if (action === "preview-review-image") {
+        const url = target.dataset.url || "";
+        if (url) modal("معاينة صورة التقييم", '<div class="review-image-full"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم"></div><button class="btn" type="button" data-action="close-modal">إغلاق</button>');
+      }
+      else if (action === "remove-review-image") {
+        const input = document.getElementById("review-images-input");
+        const index = Number(target.dataset.index);
+        if (input && Array.isArray(input._souqPreparedImages) && Number.isInteger(index)) {
+          input._souqPreparedImages.splice(index, 1);
+          renderReviewImagePreviews(input);
+        }
+      }
       else if (action === "login") showLogin();
       else if (action === "signup") showSignup();
       else if (action === "review-login") showLogin();
@@ -792,6 +869,40 @@
     } catch (error) { renderStatusError(error); }
   });
 
+  document.addEventListener("change", async (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.id !== "review-images-input") return;
+    const selected = Array.from(input.files || []);
+    input.value = "";
+    if (!selected.length) return;
+    const existing = Array.isArray(input._souqPreparedImages) ? input._souqPreparedImages : [];
+    if (existing.length + selected.length > 3) {
+      toast("يمكن إرفاق ثلاث صور كحد أقصى لكل تقييم.", true);
+      return;
+    }
+    const form = input.closest("form");
+    const submit = form?.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const prepared = [];
+      for (const file of selected) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          throw new Error("استخدم صور JPG أو PNG أو WebP فقط.");
+        }
+        if (file.size > 8 * 1024 * 1024) throw new Error("حجم الصورة الأصلية أكبر من 8 ميغابايت.");
+        prepared.push(await compressReviewPhoto(file));
+      }
+      const totalBytes = [...existing, ...prepared].reduce((sum, url) => sum + Math.ceil(url.length * 0.75), 0);
+      if (totalBytes > 3_900_000) throw new Error("إجمالي الصور المضغوطة كبير. أزل صورة أو اختر صوراً أصغر.");
+      input._souqPreparedImages = [...existing, ...prepared];
+      renderReviewImagePreviews(input);
+    } catch (error) {
+      toast(error.message || "تعذر تجهيز الصور للرفع.", true);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
   document.addEventListener("submit", async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
@@ -816,6 +927,9 @@
             productId: String(values.productId || ""),
             rating: Number(values.rating || 0),
             comment: String(values.comment || "").trim(),
+            images: Array.isArray(form.querySelector("#review-images-input")?._souqPreparedImages)
+              ? form.querySelector("#review-images-input")._souqPreparedImages
+              : [],
           },
         });
         modal("تم استلام تقييمك", "<div class=\"success-box\">" + esc(result.message || "تم استلام تقييمك وسيظهر بعد مراجعته واعتماده.") + "</div><p class=\"muted\">لن يظهر التقييم للزوار قبل اعتماده.</p><button class=\"btn\" type=\"button\" data-action=\"close-modal\">إغلاق</button>");
