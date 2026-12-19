@@ -25,6 +25,7 @@
     notifications: [],
     unread: 0,
     admin: null,
+    adminReviews: null,
     category: "all",
     search: "",
     storeSlug: "",
@@ -172,6 +173,7 @@
   function hasPlatformRole() { return !!state.user && (isDeveloper() || ["admin", "system_admin"].includes(state.user.role)); }
   function canOpenSeller() { return !!state.user && (["merchant", "sales_manager", "sales_employee", "marketing_manager", "marketing_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
   function canOpenAdmin() { return hasPlatformRole() || !!state.user?.permissions?.some((code) => code.startsWith("platform.")); }
+  function canModerateProductReviews() { return isDeveloper() || !!state.user?.permissions?.includes("products.moderate"); }
   function categoryName(id) {
     const names = { all: "كل المنتجات", clothes: "الملابس", shoes: "الأحذية", bags: "الحقائب", cosmetics: "الجمال والعطور", accessories: "الإكسسوارات" };
     return names[id] || "المنتجات";
@@ -283,6 +285,18 @@
     }
   }
 
+  async function loadAdminReviews() {
+    if (!canModerateProductReviews()) {
+      state.adminReviews = null;
+      return;
+    }
+    try {
+      state.adminReviews = await api("/api/admin?reviews=1");
+    } catch (error) {
+      state.adminReviews = { pendingCount: 0, reviews: [], error: error.message || "تعذر تحميل قائمة التقييمات" };
+    }
+  }
+
   async function openRoute(route) {
     state.route = route;
     state.product = null;
@@ -307,6 +321,7 @@
       } else if (route === "admin") {
         if (!state.user) return showLogin();
         state.admin = await api("/api/admin");
+        await loadAdminReviews();
       } else if (route === "notifications") {
         if (!state.user) return showLogin();
         const data = await api("/api/notifications");
@@ -455,10 +470,23 @@
     const pendingRequests = requests.filter((r) => r.requestedRole === "merchant" ? canReviewMerchants : true);
     const platformCodes = (data.catalog || []).filter((p) => !p.delegable && (p.code.startsWith("platform.") || ["stores.view_all","orders.view_all","products.moderate"].includes(p.code)));
     const admins = (data.users || []).filter((u) => ["admin","system_admin"].includes(u.role));
+    const reviewRows = state.adminReviews?.reviews || [];
+    const reviewPanel = canModerateProductReviews() ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">CUSTOMER REVIEWS</span><h2>مراجعة تقييمات العملاء</h2><p>التقييمات الجديدة لا تظهر للزوار قبل اعتمادها.</p></div><button class="text-link" data-action="reload-admin">تحديث</button></div>
+      <div class="stats-grid"><div class="stat-card"><small>تقييمات بانتظار المراجعة</small><strong>${Number(state.adminReviews?.pendingCount ?? reviewRows.length)}</strong></div></div>
+      ${state.adminReviews?.error ? `<div class="error-box">${esc(state.adminReviews.error)}</div>` : reviewRows.length ? reviewRows.map((review) => `<article class="request-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${esc(review.productTitle || "منتج")}</h3><span class="status-pill pending">بانتظار المراجعة</span></div>
+        <div style="display:flex;align-items:center;gap:12px;margin:9px 0">
+          ${review.imageUrl ? `<img src="${esc(review.imageUrl)}" alt="${esc(review.productTitle || "المنتج")}" style="width:62px;height:72px;object-fit:cover;border-radius:9px;background:#eee">` : ""}
+          <div><b>${esc(review.authorName || "عميل")}</b><p style="margin:4px 0;color:var(--gold)">${"★".repeat(Math.max(0,Math.min(5,Number(review.rating||0))))}${"☆".repeat(5-Math.max(0,Math.min(5,Number(review.rating||0))))}</p><small class="muted">${dateLabel(review.createdAt)}</small></div>
+        </div>
+        <p>${esc(review.comment || "بدون تعليق مكتوب")}</p>
+        <div class="request-actions"><button class="btn small" data-action="moderate-product-review" data-decision="approve" data-id="${esc(review.id)}">اعتماد ونشر</button><button class="btn small danger" data-action="moderate-product-review" data-decision="reject" data-id="${esc(review.id)}">رفض وحذف</button></div>
+      </article>`).join("") : `<div class="empty-state"><strong>لا توجد تقييمات معلقة</strong><p>ستظهر هنا تقييمات المشترين بعد إرسالها من صفحة المنتج.</p></div>`}
+    </section>` : "";
     return `<div class="page-title"><span class="section-kicker">CONTROL CENTER</span><h1>لوحة إدارة المنصة</h1><p>البيانات المعروضة مقيدة بالمنح والصلاحيات الفعلية لهذا الحساب.</p></div>
       <div class="stats-grid"><div class="stat-card"><small>المستخدمون</small><strong>${Number(stats.users||0)}</strong></div><div class="stat-card"><small>التجار</small><strong>${Number(stats.merchants||0)}</strong></div><div class="stat-card"><small>العملاء</small><strong>${Number(stats.customers||0)}</strong></div><div class="stat-card"><small>طلبات بانتظار الاعتماد</small><strong>${Number(stats.pendingMerchants||0)}</strong></div></div>
       <section class="panel"><div class="section-head"><div><span class="section-kicker">APPROVAL QUEUE</span><h2>طلبات الحسابات والمتاجر</h2></div><button class="text-link" data-action="reload-admin">تحديث</button></div>${pendingRequests.length?pendingRequests.map((r)=>`<article class="request-card"><h3>${esc(r.fullName||"طلب حساب جديد")} · ${esc(r.requestedRole==="merchant"?"فتح متجر":"طلب انضمام فريق")}</h3><p>${esc(r.phone||"")} · ${esc(r.note||"")}</p><p>تاريخ الطلب: ${dateLabel(r.createdAt)} · ${esc(r.workspaceId||"")}</p><div class="request-actions"><button class="btn small" data-action="review-request" data-id="${esc(r.id)}" data-approve="true">اعتماد</button><button class="btn small danger" data-action="review-request" data-id="${esc(r.id)}" data-approve="false">رفض</button></div></article>`).join(""):`<div class="empty-state"><strong>لا توجد طلبات معلقة</strong><p>ستظهر الطلبات الجديدة هنا عند تقديمها.</p></div>`}</section>
-      <section class="panel"><div class="section-head"><div><span class="section-kicker">MERCHANT STORES</span><h2>المتاجر</h2></div></div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المتجر</th><th>المدينة</th><th>الحالة</th><th>المنتجات</th><th>الطلبات</th><th>التجربة</th></tr></thead><tbody>${(data.workspaces||[]).map(w=>`<tr><td>${esc(w.name)}</td><td>${esc(w.city||"—")}</td><td><span class="status-pill ${w.status==="active"?"ok":"pending"}">${esc(w.status)}</span></td><td>${Number(w.productsCount||0)}</td><td>${Number(w.ordersCount||0)}</td><td>${w.trialDaysLeft===null?"—":`${Number(w.trialDaysLeft)} يوم`}</td></tr>`).join("")||`<tr><td colspan="6">لا توجد متاجر ضمن صلاحيات العرض.</td></tr>`}</tbody></table></div></section>
+      ${reviewPanel}<section class="panel"><div class="section-head"><div><span class="section-kicker">MERCHANT STORES</span><h2>المتاجر</h2></div></div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المتجر</th><th>المدينة</th><th>الحالة</th><th>المنتجات</th><th>الطلبات</th><th>التجربة</th></tr></thead><tbody>${(data.workspaces||[]).map(w=>`<tr><td>${esc(w.name)}</td><td>${esc(w.city||"—")}</td><td><span class="status-pill ${w.status==="active"?"ok":"pending"}">${esc(w.status)}</span></td><td>${Number(w.productsCount||0)}</td><td>${Number(w.ordersCount||0)}</td><td>${w.trialDaysLeft===null?"—":`${Number(w.trialDaysLeft)} يوم`}</td></tr>`).join("")||`<tr><td colspan="6">لا توجد متاجر ضمن صلاحيات العرض.</td></tr>`}</tbody></table></div></section>
       <section class="panel"><div class="section-head"><div><span class="section-kicker">PLATFORM FEES</span><h2>عمولات المنصة</h2></div></div><div class="stats-grid"><div class="stat-card"><small>المستحق حالياً</small><strong>${money(data.commissionTotals?.due||0)}</strong></div><div class="stat-card"><small>إجمالي المبيعات المسجلة</small><strong>${money(data.commissionTotals?.gross||0)}</strong></div><div class="stat-card"><small>السجلات</small><strong>${Number(data.commissionTotals?.count||0)}</strong></div><div class="stat-card"><small>المعفاة خلال التجربة</small><strong>${Number(data.commissionTotals?.waivedCount||0)}</strong></div></div><p>يتم عرض سجل العمولة دون تنفيذ أي تسوية من هذه الشاشة تلقائياً.</p></section>
       ${isDeveloper()?`<section class="panel"><h2>منح صلاحيات مديري المنصة</h2><p>هذه الإدارة متاحة لحساب المطوّر المسجّل فقط. لا يمنح دور مدير النظام صلاحيات إضافية تلقائياً.</p><form id="platform-grant-form" class="form-grid"><div class="field"><label>حساب المدير</label><select name="userId" required>${admins.map(u=>`<option value="${esc(u.id)}">${esc(u.name||u.email||u.id)}</option>`).join("")}</select></div><div class="field"><label>الصلاحية</label><select name="permissionCode" required>${platformCodes.map(p=>`<option value="${esc(p.code)}">${esc(p.titleAr||p.code)}</option>`).join("")}</select></div><div class="field"><label>الإجراء</label><select name="allowed"><option value="true">منح</option><option value="false">سحب</option></select></div><div class="field" style="justify-content:end"><button class="btn" type="submit">حفظ المنحة</button></div></form><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المستخدم</th><th>الصلاحية</th><th>الحالة</th></tr></thead><tbody>${(data.platformGrants||[]).map(g=>`<tr><td>${esc((data.users||[]).find(u=>u.id===g.userId)?.name||g.userId)}</td><td>${esc(g.permissionCode)}</td><td>${g.allowed?"ممنوحة":"مسحوبة"}</td></tr>`).join("")||`<tr><td colspan="3">لا توجد منح مسجلة.</td></tr>`}</tbody></table></div></section>`:""}`;
   }
@@ -708,7 +736,18 @@
       }
       else if (action === "reload-seller") { await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]); render(); }
       else if (action === "reload-inventory-report") { await loadInventoryDiscrepancies(); render(); }
-      else if (action === "reload-admin") { state.admin = await api("/api/admin"); render(); }
+      else if (action === "reload-admin") { state.admin = await api("/api/admin"); await loadAdminReviews(); render(); }
+      else if (action === "moderate-product-review") {
+        const decision = target.dataset.decision || "";
+        if (decision === "reject" && !window.confirm("سيتم حذف التقييم المعلّق نهائياً. هل تريد المتابعة؟")) return;
+        const result = await api("/api/admin", {
+          method: "POST",
+          body: { action: "moderateReview", reviewId: target.dataset.id, decision },
+        });
+        await loadAdminReviews();
+        render();
+        toast(result.message || (decision === "approve" ? "تم اعتماد التقييم." : "تم رفض التقييم."));
+      }
       else if (action === "retry") await openRoute(state.route);
       else if (action === "review-request") {
         const approve = target.dataset.approve === "true";
