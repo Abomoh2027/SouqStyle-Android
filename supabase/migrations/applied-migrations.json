@@ -1,8 +1,8 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
-  "snapshotDate": "2026-12-17",
-  "appliedCount": 86,
-  "note": "Catalog-only list verified against the live Supabase migration list on 2026-12-16. It records versions and names only; it is not a complete SQL migration chain or full database backup.",
+  "snapshotDate": "2026-12-19",
+  "appliedCount": 90,
+  "note": "Catalog-only list verified against the live Supabase migration history on 2026-12-19. It records versions and names only; it is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
       "version": "20261129185256",
@@ -347,6 +347,22 @@
     {
       "version": "20261216213139",
       "name": "restrict_profile_password_hash_to_server"
+    },
+    {
+      "version": "20261216220724",
+      "name": "floot_workspace_store_provisioning_bridge_v1"
+    },
+    {
+      "version": "20261216220944",
+      "name": "floot_store_status_null_and_id_guard_v1"
+    },
+    {
+      "version": "20261216221105",
+      "name": "floot_store_approval_rollback_preserves_trial_v1"
+    },
+    {
+      "version": "20261219154825",
+      "name": "review_submission_requires_admin_approval_v1"
     }
   ]
 }
