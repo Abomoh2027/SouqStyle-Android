@@ -1,7 +1,7 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-19",
-  "appliedCount": 91,
+  "appliedCount": 92,
   "note": "Catalog-only list verified against the live Supabase migration history on 2026-12-19. It records versions and names only; it is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
@@ -367,6 +367,10 @@
     {
       "version": "20261219155317",
       "name": "review_reports_and_moderation_workflow_v1"
+    },
+    {
+      "version": "20261219165800",
+      "name": "review_media_private_and_moderation_history_v1"
     }
   ]
 }
