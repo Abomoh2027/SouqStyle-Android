@@ -370,6 +370,160 @@ export function hasPerm(perms: any, code: string, workspaceId?: string | null): 
   return false;
 }
 
+
+/* ---------------- private review media storage ---------------- */
+const REVIEW_MEDIA_BUCKET = "review-media";
+const REVIEW_IMAGE_MAX_BYTES = 1_572_864;
+const REVIEW_IMAGE_MAX_COUNT = 3;
+
+function supabaseStorageConfig(): { base: string; key: string } {
+  const base = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "");
+  let key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!key) {
+    try {
+      const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+      key = typeof keys?.default === "string" ? keys.default : "";
+    } catch {
+      key = "";
+    }
+  }
+  if (!base || !key) throw new Error("إعدادات التخزين الآمن غير متاحة على الخادم.");
+  return { base, key };
+}
+
+function validReviewImagePath(path: unknown): path is string {
+  return typeof path === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/i.test(path);
+}
+
+function storageHeaders(key: string): Record<string, string> {
+  return { apikey: key, Authorization: `Bearer ${key}` };
+}
+
+export async function uploadReviewImages(userId: string, reviewId: string, input: unknown): Promise<string[]> {
+  if (input == null) return [];
+  if (!Array.isArray(input)) throw new Error("صيغة صور التقييم غير صحيحة.");
+  if (input.length > REVIEW_IMAGE_MAX_COUNT) throw new Error("يمكن إرفاق ثلاث صور كحد أقصى لكل تقييم.");
+  if (!input.length) return [];
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(reviewId)) {
+    throw new Error("معرّف حساب أو تقييم غير صحيح.");
+  }
+
+  const { base, key } = supabaseStorageConfig();
+  const uploaded: string[] = [];
+  let totalBytes = 0;
+  try {
+    for (const item of input) {
+      if (typeof item !== "string" || item.length > 2_200_000) {
+        throw new Error("حجم الصورة أو صيغة بياناتها أكبر من المسموح.");
+      }
+      const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(item);
+      if (!match) throw new Error("استخدم صور JPG أو PNG أو WebP فقط.");
+      const mime = match[1];
+      const bytes = Uint8Array.from(atob(match[2]), (ch) => ch.charCodeAt(0));
+      if (!bytes.length || bytes.length > REVIEW_IMAGE_MAX_BYTES) {
+        throw new Error("يجب ألا يتجاوز حجم الصورة الواحدة 1.5 ميغابايت بعد الضغط.");
+      }
+      totalBytes += bytes.length;
+      if (totalBytes > REVIEW_IMAGE_MAX_BYTES * REVIEW_IMAGE_MAX_COUNT) {
+        throw new Error("إجمالي حجم صور التقييم يتجاوز الحد المسموح.");
+      }
+
+      const isJpeg = mime === "image/jpeg" && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = mime === "image/png" && bytes.length >= 8 &&
+        [137,80,78,71,13,10,26,10].every((v, i) => bytes[i] === v);
+      const isWebp = mime === "image/webp" && bytes.length >= 12 &&
+        String.fromCharCode(...bytes.slice(0,4)) === "RIFF" &&
+        String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
+      if (!isJpeg && !isPng && !isWebp) throw new Error("محتوى الصورة لا يطابق نوع الملف.");
+
+      const extension = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+      const path = `${userId}/${reviewId}/${randomUUID()}.${extension}`;
+      const response = await fetch(`${base}/storage/v1/object/${REVIEW_MEDIA_BUCKET}/${path}`, {
+        method: "POST",
+        headers: {
+          ...storageHeaders(key),
+          "Content-Type": mime,
+          "Cache-Control": "3600",
+          "x-upsert": "false",
+        },
+        body: bytes,
+      });
+      if (!response.ok) {
+        const message = (await response.text().catch(() => "")).slice(0, 300);
+        throw new Error(`تعذر رفع صورة التقييم إلى التخزين الآمن. ${message}`);
+      }
+      uploaded.push(path);
+    }
+    return uploaded;
+  } catch (error) {
+    if (uploaded.length) await deleteReviewImagePaths(uploaded);
+    throw error;
+  }
+}
+
+/** Returns one URL per input path, preserving order; inaccessible paths become empty strings. */
+export async function signReviewImagePaths(input: unknown): Promise<string[]> {
+  const paths = Array.isArray(input) ? input : [];
+  const output = new Array<string>(paths.length).fill("");
+  const candidates = paths
+    .map((path, index) => ({ path, index }))
+    .filter((entry) => validReviewImagePath(entry.path))
+    .slice(0, 600);
+  if (!candidates.length) return output;
+
+  let config: { base: string; key: string };
+  try { config = supabaseStorageConfig(); }
+  catch (error) { console.error("review image signing config unavailable", error); return output; }
+
+  for (let offset = 0; offset < candidates.length; offset += 8) {
+    const batch = candidates.slice(offset, offset + 8);
+    await Promise.all(batch.map(async ({ path, index }) => {
+      try {
+        const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+        const response = await fetch(`${config.base}/storage/v1/object/sign/${REVIEW_MEDIA_BUCKET}/${encodedPath}`, {
+          method: "POST",
+          headers: { ...storageHeaders(config.key), "Content-Type": "application/json" },
+          body: JSON.stringify({ expiresIn: 3600 }),
+        });
+        if (!response.ok) {
+          console.warn("review image signing failed", response.status);
+          return;
+        }
+        const data = await response.json();
+        const signed = data?.signedURL || data?.signedUrl || data?.signed_url || "";
+        if (!signed || typeof signed !== "string") return;
+        output[index] = /^https?:\/\//i.test(signed)
+          ? signed
+          : signed.startsWith("/storage/v1/")
+            ? `${config.base}${signed}`
+            : signed.startsWith("/object/")
+              ? `${config.base}/storage/v1${signed}`
+              : `${config.base}/storage/v1/${signed.replace(/^\/+/, "")}`;
+      } catch (error) {
+        console.warn("review image signing error", error);
+      }
+    }));
+  }
+  return output;
+}
+
+export async function deleteReviewImagePaths(input: unknown): Promise<void> {
+  const paths = Array.isArray(input) ? input.filter(validReviewImagePath) : [];
+  if (!paths.length) return;
+  try {
+    const { base, key } = supabaseStorageConfig();
+    const response = await fetch(`${base}/storage/v1/object/${REVIEW_MEDIA_BUCKET}`, {
+      method: "DELETE",
+      headers: { ...storageHeaders(key), "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: [...new Set(paths)] }),
+    });
+    if (!response.ok) console.warn("review image cleanup failed", response.status, (await response.text().catch(() => "")).slice(0, 200));
+  } catch (error) {
+    console.warn("review image cleanup unavailable", error);
+  }
+}
+
 /* ---------------- audit & notifications ---------------- */
 export async function audit(
   actorUserId: string | null,
@@ -438,7 +592,16 @@ export async function getSetting(key: string, fallback: number): Promise<number>
 
 /* ---------------- Supabase Auth (admin) + profiles ---------------- */
 function sbBase(): string { return Deno.env.get("SUPABASE_URL") || ""; }
-function sbKey(): string { return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""; }
+function sbKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+    return typeof keys?.default === "string" ? keys.default : "";
+  } catch {
+    return "";
+  }
+}
 
 export async function createSupabaseAuthUser(email: string, password: string, name: string): Promise<string | null> {
   const base = sbBase(); const key = sbKey();
