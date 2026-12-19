@@ -230,7 +230,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       return json({
         product: mapped,
         reviews: revs.map((r) => ({
-          id: r.id, userName: nameOf.get(r.userId as string) || "عميلة", rating: r.rating, comment: r.reviewText, createdAt: r.createdAt,
+          id: r.id, userName: nameOf.get(r.userId as string) || "عميلة", rating: r.rating, comment: r.reviewText, createdAt: r.createdAt, isMine: !!viewer && r.userId === viewer.id,
         })),
       });
     }
@@ -688,6 +688,56 @@ export async function reviewsRoute(req: Request): Promise<Response> {
   const user = await currentUser(req);
   if (!user) return fail("سجّل الدخول أولاً لإضافة تقييم", 401);
   const b = await readBody(req);
+
+
+  if (req.method === "POST" && b.action === "report") {
+    const reviewId = String(b.reviewId || "").trim();
+    const reason = String(b.reason || "");
+    const details = String(b.details || "").trim();
+    const allowedReasons = ["spam", "offensive", "irrelevant", "fake", "other"];
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)) return fail("معرّف التقييم غير صحيح", 400);
+    if (!allowedReasons.includes(reason)) return fail("اختر سبباً صحيحاً للإبلاغ", 400);
+    if (details.length > 500) return fail("تفاصيل البلاغ تتجاوز 500 حرف", 400);
+    try {
+      const result = await db.transaction(async (tx) => {
+        const [review] = await tx.select().from(s.reviews)
+          .where(eq(s.reviews.id, reviewId)).for("update").limit(1);
+        if (!review || !review.isPublished) return { ok: false as const, message: "هذا التقييم غير متاح للإبلاغ", status: 404 };
+        if (review.userId === user.id) return { ok: false as const, message: "لا يمكنك الإبلاغ عن تقييمك الخاص", status: 403 };
+        const [existing] = await tx.select({ id: s.reviewReports.id }).from(s.reviewReports)
+          .where(and(eq(s.reviewReports.reviewId, reviewId), eq(s.reviewReports.reporterId, user.id))).limit(1);
+        if (existing) return { ok: false as const, message: "سبق أن أبلغت عن هذا التقييم", status: 409 };
+        await tx.insert(s.reviewReports).values({ reviewId, reporterId: user.id, reason, details: details || null });
+        const counts = await tx.select({ total: sql<number>`count(*)::int` }).from(s.reviewReports)
+          .where(and(eq(s.reviewReports.reviewId, reviewId), eq(s.reviewReports.status, "open")));
+        const openCount = Number(counts[0]?.total || 0);
+        const hidden = openCount >= 3 && review.isPublished;
+        if (hidden) await tx.update(s.reviews).set({ isPublished: false })
+          .where(and(eq(s.reviews.id, reviewId), eq(s.reviews.isPublished, true)));
+        return { ok: true as const, openCount, hidden, authorId: review.userId, productId: review.productId };
+      });
+      if (!result.ok) return fail(result.message, result.status);
+      if (result.hidden && result.authorId) {
+        await notify(result.authorId, "review_reported_hidden", "تم إخفاء تقييمك مؤقتاً",
+          "وصل تقييمك إلى ثلاثة بلاغات مفتوحة من عملاء مختلفين، وأصبح مخفياً مؤقتاً حتى تراجعه الإدارة.",
+          "product", result.productId);
+      }
+      await audit(user.id, "review.reported", "review", reviewId, {
+        reason, openReports: result.openCount, autoHidden: result.hidden,
+      });
+      return json({
+        reported: true, hidden: result.hidden, openReports: result.openCount,
+        message: result.hidden
+          ? "تم تسجيل البلاغ وإخفاء التقييم مؤقتاً لحين مراجعة الإدارة."
+          : "تم إرسال البلاغ إلى الإدارة. شكراً لمساعدتنا في تحسين المجتمع.",
+      });
+    } catch (error) {
+      const message = String((error as Error)?.message || error || "");
+      if (/23505|duplicate key/i.test(message)) return fail("سبق أن أبلغت عن هذا التقييم", 409);
+      console.error("review report failed", message);
+      return fail("تعذر إرسال البلاغ حالياً", 500);
+    }
+  }
 
   if (req.method === "POST") {
     const productId = String(b.productId || "").trim();
