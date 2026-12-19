@@ -6,6 +6,7 @@ import * as s from "./schema.ts";
 import {
   json, fail, readBody, currentUser, getPermissions, hasPerm, isDeveloper, isPlatform, audit, notify,
   trialInfo, settingsMap, setSetting, createProfile, hashPassword, updateSupabaseAuthPassword, STAFF_ROLES, PLATFORM_CODES,
+  signReviewImagePaths, deleteReviewImagePaths,
 } from "./core.ts";
 
 
@@ -41,14 +42,22 @@ async function getReviewModerationQueue(user: any, perms: any): Promise<Response
     list.push(report);
     reportsByReview.set(report.reviewId, list);
   }
-  const items = reviews.map(review => {
+
+  const imagePathGroups = reviews.map(review => Array.isArray(review.images) ? review.images.slice(0, 3) : []);
+  const signedImages = await signReviewImagePaths(imagePathGroups.flat());
+  let imageOffset = 0;
+  const items = reviews.map((review, index) => {
     const product = productById.get(review.productId);
     const reports = reportsByReview.get(review.id) || [];
+    const count = imagePathGroups[index].length;
+    const images = signedImages.slice(imageOffset, imageOffset + count).filter(Boolean);
+    imageOffset += count;
     return {
       id: review.id, productId: review.productId, orderId: review.orderId,
       rating: Number(review.rating || 0), comment: review.reviewText || "",
       authorName: authorById.get(review.userId || "") || "عميل",
       productTitle: product?.nameAr || "منتج", imageUrl: product?.images?.[0] || "",
+      images,
       createdAt: review.createdAt, isPublished: !!review.isPublished,
       reports: reports.map(report => ({
         id: report.id, reason: report.reason, details: report.details || "",
@@ -56,10 +65,55 @@ async function getReviewModerationQueue(user: any, perms: any): Promise<Response
       })),
     };
   });
+
+  const decisions = ["review.approve", "review.reject", "review.hide", "review.restore", "review.dismiss"];
+  let historyRows: any[] = [];
+  try {
+    historyRows = await db.select().from(s.auditLog)
+      .where(and(eq(s.auditLog.targetType, "review"), inArray(s.auditLog.action, decisions)))
+      .orderBy(desc(s.auditLog.createdAt), desc(s.auditLog.id))
+      .limit(100);
+  } catch (error) {
+    console.error("review moderation history read failed", error);
+  }
+  const historyUserIds = [...new Set(historyRows.flatMap(row => [
+    row.actorUserId,
+    (row.details as any)?.reviewerId,
+  ]).filter(Boolean))] as string[];
+  const historyProductIds = [...new Set(historyRows.map(row => (row.details as any)?.productId).filter(Boolean))] as string[];
+  const [historyProfiles, historyProducts] = await Promise.all([
+    historyUserIds.length
+      ? db.select({ id: s.profiles.id, displayName: s.profiles.displayName }).from(s.profiles).where(inArray(s.profiles.id, historyUserIds))
+      : Promise.resolve([]),
+    historyProductIds.length
+      ? db.select({ id: s.products.id, nameAr: s.products.nameAr }).from(s.products).where(inArray(s.products.id, historyProductIds))
+      : Promise.resolve([]),
+  ]);
+  const historyNameById = new Map(historyProfiles.map(row => [row.id, row.displayName]));
+  const historyProductById = new Map(historyProducts.map(row => [row.id, row.nameAr]));
+  const history = historyRows.map(row => {
+    const details = (row.details || {}) as any;
+    const decision = String(details.decision || row.action.replace("review.", ""));
+    return {
+      id: String(row.id),
+      action: row.action,
+      decision,
+      reviewId: row.targetId,
+      reviewerName: historyNameById.get(details.reviewerId) || "عميل",
+      actorName: historyNameById.get(row.actorUserId || "") || "مشرف",
+      productTitle: historyProductById.get(details.productId) || "منتج",
+      commentPreview: String(details.commentPreview || ""),
+      rating: Number(details.rating || 0),
+      imageCount: Number(details.imageCount || 0),
+      createdAt: row.createdAt,
+    };
+  });
+
   return json({
     pendingCount: items.filter(x => !x.isPublished && x.reports.length === 0).length,
     reportedCount: items.filter(x => x.reports.length > 0).length,
     reviews: items,
+    history,
   });
 }
 
@@ -419,7 +473,14 @@ async function adminPost(req: Request): Promise<Response> {
           changed = true;
         }
         return {
-          ok: true as const, changed, userId: review.userId, productId: review.productId, rating: review.rating,
+          ok: true as const, changed,
+          userId: review.userId,
+          reviewerId: review.userId,
+          productId: review.productId,
+          rating: review.rating,
+          commentPreview: String(review.reviewText || "").slice(0, 180),
+          imageCount: Array.isArray(review.images) ? review.images.length : 0,
+          imagePaths: Array.isArray(review.images) ? review.images : [],
           isPublished: decision === "approve" || decision === "restore" ? true : decision === "reject" || decision === "hide" ? false : !!review.isPublished,
         };
       });
@@ -433,7 +494,15 @@ async function adminPost(req: Request): Promise<Response> {
             : "راجعت الإدارة البلاغات وقررت إعادة نشر تقييمك.";
           await notify(result.userId, "review_moderated", title, body, "product", result.productId);
         }
-        await audit(user.id, `review.${decision}`, "review", reviewId, { decision, rating: result.rating, productId: result.productId });
+        if (decision === "reject") await deleteReviewImagePaths(result.imagePaths);
+        await audit(user.id, `review.${decision}`, "review", reviewId, {
+          decision,
+          rating: result.rating,
+          productId: result.productId,
+          reviewerId: result.reviewerId,
+          commentPreview: result.commentPreview,
+          imageCount: result.imageCount,
+        });
       }
       const messages: Record<string, string> = {
         approve: "تم اعتماد التقييم.", reject: "تم رفض التقييم وحذفه.",
