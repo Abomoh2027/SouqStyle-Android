@@ -7,7 +7,7 @@ import {
   json, fail, readBody, tokenOf, currentUser, createSession, destroySession, createProfile, audit, notify,
   getPermissions, hasPerm, publicUser, verifyPassword, hashPassword, dummyPasswordWork,
   clientIp, loginRetryAfter, recordLoginFailure, clearLoginFailures, LOGIN_LIMIT_PER_EMAIL, LOGIN_LIMIT_PER_IP, enrichProducts, DEMO_EMAILS,
-  defaultSlugForMain, slugsForMain,
+  defaultSlugForMain, slugsForMain, uploadReviewImages, signReviewImagePaths, deleteReviewImagePaths,
 } from "./core.ts";
 
 const COLORS = ["#9D2C4A", "#0F766E", "#B45309", "#0369A1", "#BE185D", "#7C3AED", "#111827"];
@@ -226,13 +226,22 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       const reviewerIds = [...new Set(revs.map((r) => r.userId).filter(Boolean))] as string[];
       const reviewers = reviewerIds.length ? await db.select().from(s.profiles).where(inArray(s.profiles.id, reviewerIds)) : [];
       const nameOf = new Map(reviewers.map((p) => [p.id, p.displayName]));
-      const [mapped] = await enrichProducts(rows);
-      return json({
-        product: mapped,
-        reviews: revs.map((r) => ({
-          id: r.id, userName: nameOf.get(r.userId as string) || "عميلة", rating: r.rating, comment: r.reviewText, createdAt: r.createdAt, isMine: !!viewer && r.userId === viewer.id, canReport: !!viewer && r.userId !== viewer.id && !!r.isPublished,
-        })),
+      const reviewImageGroups = revs.map((review) => Array.isArray(review.images) ? review.images.slice(0, 3) : []);
+      const signedReviewImages = await signReviewImagePaths(reviewImageGroups.flat());
+      let signedOffset = 0;
+      const reviewItems = revs.map((review, index) => {
+        const imageCount = reviewImageGroups[index].length;
+        const images = signedReviewImages.slice(signedOffset, signedOffset + imageCount).filter(Boolean);
+        signedOffset += imageCount;
+        return {
+          id: review.id, userName: nameOf.get(review.userId as string) || "عميلة",
+          rating: review.rating, comment: review.reviewText, images, createdAt: review.createdAt,
+          isMine: !!viewer && review.userId === viewer.id,
+          canReport: !!viewer && review.userId !== viewer.id && !!review.isPublished,
+        };
       });
+      const [mapped] = await enrichProducts(rows);
+      return json({ product: mapped, reviews: reviewItems });
     }
 
     // The Edge Function connection bypasses RLS; include only published
@@ -772,15 +781,23 @@ export async function reviewsRoute(req: Request): Promise<Response> {
       .limit(1);
     if (!purchase) return fail("يمكنك تقييم المنتج بعد توصيل طلب يحتوي عليه فقط", 403);
 
+    const reviewId = randomUUID();
+    let imagePaths: string[] = [];
     try {
+      imagePaths = await uploadReviewImages(user.id, reviewId, b.images);
       const [row] = await db.insert(s.reviews).values({
+        id: reviewId,
         productId,
         orderId: purchase.orderId,
         userId: user.id,
         rating,
         reviewText,
+        images: imagePaths,
         isPublished: false,
       }).returning();
+      await audit(user.id, "review.submitted", "review", row.id, {
+        productId, rating, imageCount: imagePaths.length,
+      });
       return json({
         review: {
           id: row.id,
@@ -788,18 +805,23 @@ export async function reviewsRoute(req: Request): Promise<Response> {
           userName: user.displayName || "عميلة",
           rating: row.rating,
           comment: row.reviewText,
+          images: [],
           isPublished: false,
           createdAt: row.createdAt,
         },
-        message: "تم استلام تقييمك، وسيظهر بعد مراجعته واعتماده.",
+        message: "تم استلام تقييمك" + (imagePaths.length ? ` مع ${imagePaths.length} صور` : "") + "، وسيظهر بعد مراجعته واعتماده.",
       });
     } catch (error) {
+      if (imagePaths.length) await deleteReviewImagePaths(imagePaths);
       const message = String((error as Error)?.message || error || "");
       if (/23505|duplicate key/i.test(message)) {
         return fail("سبق أن أرسلت تقييماً لهذا المنتج ضمن هذا الطلب", 409);
       }
       console.error("review submission failed", message);
-      return fail("تعذر إرسال التقييم حالياً", 500);
+      return fail(message.startsWith("استخدم") || message.startsWith("يمكن") || message.startsWith("يجب") ||
+        message.startsWith("إجمالي") || message.startsWith("حجم") || message.startsWith("محتوى") ||
+        message.startsWith("إعدادات") || message.startsWith("معرّف")
+        ? message : "تعذر إرسال التقييم حالياً", 400);
     }
   }
 
@@ -827,6 +849,7 @@ export async function reviewsRoute(req: Request): Promise<Response> {
     }
 
     await db.delete(s.reviews).where(eq(s.reviews.id, reviewId));
+    await deleteReviewImagePaths(review.images);
     return json({ ok: true });
   }
 
