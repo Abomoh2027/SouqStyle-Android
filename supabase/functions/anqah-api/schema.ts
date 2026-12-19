@@ -226,6 +226,7 @@ export const reviews = pgTable("reviews", {
   orderId: uuid("order_id"),
   rating: smallint("rating").notNull().default(5),
   reviewText: text("review_text").notNull().default(""),
+  images: jsonb("images").notNull().default([]),
   isPublished: boolean("is_published").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
