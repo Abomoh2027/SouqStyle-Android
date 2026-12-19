@@ -4,3 +4,22 @@
 @media(max-width:380px){.product-grid{grid-template-columns:1fr 1fr}.product-image,.product-image-fallback{height:150px}.icon-btn{font-size:12px}}
 
 .inventory-adjust-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:280px}.inventory-adjust-controls input{height:31px;width:74px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px 7px;font-size:10px;background:#fff;color:var(--ink)}.inventory-adjust-controls input[type=text]{width:120px}.variant-stock-row td{background:#fbfaf7;border-bottom:1px solid #eee9e1}.seller-product-row td{border-top:1px solid #ddd5c9;background:#fff}.variant-stock-row td:first-child{padding-inline-start:26px;color:#5f665e;font-size:10px}
+
+/* Customer review photo upload, gallery and moderator history */
+.review-image-gallery,.review-upload-preview{display:flex;align-items:flex-start;gap:9px;flex-wrap:wrap;margin:10px 0}
+.review-photo-button{width:78px;height:78px;padding:0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#f4f0e9}
+.review-photo-button img,.review-upload-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.review-upload-thumb{position:relative;width:76px;height:76px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#f4f0e9}
+.review-remove-image{position:absolute;top:4px;inset-inline-end:4px;width:23px;height:23px;border:0;border-radius:50%;background:rgba(35,35,35,.82);color:white;font-size:17px;line-height:20px}
+.review-image-full{display:grid;place-items:center;margin:0 0 15px;min-height:180px;background:#f7f4ee;border-radius:13px;padding:8px}
+.review-image-full img{display:block;max-width:100%;max-height:68vh;object-fit:contain;border-radius:9px}
+.review-history{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.review-history-item{padding:13px 14px;margin:9px 0;border:1px solid var(--line);border-radius:13px;background:#fff}
+.review-history-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.review-history-heading strong{color:var(--accent);font-size:12px}
+.review-history-heading small{color:var(--muted);font-size:10px}
+.review-history-item p{margin:6px 0;font-size:10px;line-height:1.75;color:var(--muted)}
+.review-history-item blockquote{margin:8px 0;padding:8px 10px;border-inline-start:3px solid var(--gold);background:#faf8f4;border-radius:7px;font-size:10px;line-height:1.7;color:var(--ink)}
+.review-item{padding:12px 0;border-bottom:1px solid var(--line)}
+.review-stars{color:var(--gold);margin-inline-start:7px}
+@media(max-width:480px){.review-photo-button{width:68px;height:68px}.review-upload-thumb{width:68px;height:68px}.review-history-item{padding:11px}}
