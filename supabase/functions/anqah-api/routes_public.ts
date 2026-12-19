@@ -230,7 +230,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       return json({
         product: mapped,
         reviews: revs.map((r) => ({
-          id: r.id, userName: nameOf.get(r.userId as string) || "عميلة", rating: r.rating, comment: r.reviewText, createdAt: r.createdAt, isMine: !!viewer && r.userId === viewer.id,
+          id: r.id, userName: nameOf.get(r.userId as string) || "عميلة", rating: r.rating, comment: r.reviewText, createdAt: r.createdAt, isMine: !!viewer && r.userId === viewer.id, canReport: !!viewer && r.userId !== viewer.id && !!r.isPublished,
         })),
       });
     }
