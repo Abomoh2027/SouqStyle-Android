@@ -99,9 +99,9 @@ async function getReviewModerationQueue(user: any, perms: any): Promise<Response
       action: row.action,
       decision,
       reviewId: row.targetId,
-      reviewerName: historyNameById.get(details.reviewerId) || "عميل",
-      actorName: historyNameById.get(row.actorUserId || "") || "مشرف",
-      productTitle: historyProductById.get(details.productId) || "منتج",
+      reviewerName: details.reviewerName || historyNameById.get(details.reviewerId) || "عميل",
+      actorName: details.actorName || historyNameById.get(row.actorUserId || "") || "مشرف",
+      productTitle: details.productTitle || historyProductById.get(details.productId) || "منتج",
       commentPreview: String(details.commentPreview || ""),
       rating: Number(details.rating || 0),
       imageCount: Number(details.imageCount || 0),
@@ -495,11 +495,20 @@ async function adminPost(req: Request): Promise<Response> {
           await notify(result.userId, "review_moderated", title, body, "product", result.productId);
         }
         if (decision === "reject") await deleteReviewImagePaths(result.imagePaths);
+        const [productInfo, reviewerInfo] = await Promise.all([
+          db.select({ nameAr: s.products.nameAr }).from(s.products).where(eq(s.products.id, result.productId)).limit(1),
+          result.reviewerId
+            ? db.select({ displayName: s.profiles.displayName }).from(s.profiles).where(eq(s.profiles.id, result.reviewerId)).limit(1)
+            : Promise.resolve([]),
+        ]);
         await audit(user.id, `review.${decision}`, "review", reviewId, {
           decision,
           rating: result.rating,
           productId: result.productId,
+          productTitle: productInfo[0]?.nameAr || "منتج",
           reviewerId: result.reviewerId,
+          reviewerName: reviewerInfo[0]?.displayName || "عميل",
+          actorName: user.displayName || user.email || "مشرف",
           commentPreview: result.commentPreview,
           imageCount: result.imageCount,
         });
