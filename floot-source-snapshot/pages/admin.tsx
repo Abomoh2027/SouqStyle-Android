@@ -132,6 +132,8 @@ function AdminDashboard() {
         <Link to="/admin/accounts"><ShieldCheck size={17}/><span><b>إدارة المستخدمين والحسابات</b><small>بحث المستخدمين وتعليق الحسابات وإبطال الجلسات</small></span><ArrowLeft size={15}/></Link>
         <Link to="/admin/reports"><CircleDollarSign size={17}/><span><b>تقارير مدير المنصة</b><small>المبيعات والمدفوعات والعروض والمخزون</small></span><ArrowLeft size={15}/></Link>
         <Link to="/admin/finance"><Wallet size={17}/><span><b>التسويات والسجل المالي</b><small>دفعات الاستلام والاسترداد وتحصيل العمولات</small></span><ArrowLeft size={15}/></Link>
+        <Link to="/admin/coupons"><BadgeCheck size={17}/><span><b>إدارة كوبونات الخصم</b><small>إنشاء الأكواد وتحديد حدود الاستخدام وفترات الصلاحية</small></span><ArrowLeft size={15}/></Link>
+        <Link to="/admin/reviews"><ShieldCheck size={17}/><span><b>مراجعة بلاغات التقييمات</b><small>إخفاء التقييمات المسيئة أو إعادتها وإغلاق البلاغات</small></span><ArrowLeft size={15}/></Link>
       </nav>
 
       <section className={styles.section}>
