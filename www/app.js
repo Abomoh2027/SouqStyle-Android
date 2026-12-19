@@ -547,7 +547,7 @@
   function renderReviewSection(product) {
     const items = state.productReviews.length
       ? state.productReviews.slice(0, 5).map((review) => {
-          const reportButton = state.user && !review.isMine
+          const reportButton = state.user && review.canReport
             ? "<button class=\"text-link small\" type=\"button\" data-action=\"report-review\" data-id=\"" + esc(review.id) + "\">الإبلاغ عن التقييم</button>"
             : "";
           return "<article class=\"review-item\"><strong>" + esc(review.userName || "عميل") + "</strong> <span class=\"review-stars\">" + "★".repeat(Number(review.rating || 0)) + "</span><p>" + esc(review.comment || "") + "</p>" + reportButton + "</article>";
