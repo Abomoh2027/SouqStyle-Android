@@ -31,3 +31,16 @@
 #product-images-input{min-height:44px;background:#fff;border:1px dashed #cbb8bf}
 #product-images-input::file-selector-button{border:0;border-radius:8px;background:var(--accent-soft);color:var(--accent);padding:8px 11px;margin-inline-end:10px;font-weight:700}
 @media(max-width:480px){.product-gallery-thumb{width:52px;height:52px}}
+
+/* Authentication forms: persistent, readable and touch-friendly on mobile */
+.auth-feedback{grid-column:1/-1;padding:11px 13px;border:1px solid #e8b8c2;border-radius:11px;background:#fff0f2;color:#8f2943;font-size:12px;line-height:1.75}
+.auth-feedback[hidden]{display:none}
+.password-field{display:flex;align-items:stretch;gap:7px}
+.password-field input{flex:1;min-width:0}
+.password-toggle{flex:0 0 auto;min-width:62px;border:1px solid var(--line);border-radius:9px;background:#f8f5f1;color:var(--accent);font-size:11px;font-weight:700}
+.auth-submit{width:100%;min-height:44px}
+.auth-switch{text-align:center;margin:15px 0 0;font-size:12px}
+.auth-note{margin:9px 0 0;text-align:center;color:var(--muted);font-size:10px;line-height:1.7}
+.modal-backdrop{overscroll-behavior:contain}
+.modal{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-width:480px){.modal-backdrop{align-items:flex-start;padding:12px 10px}.modal{width:100%;max-height:calc(100dvh - 24px);padding:19px 14px}.password-toggle{min-width:58px}}
