@@ -1,7 +1,7 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-22",
-  "appliedCount": 95,
+  "appliedCount": 96,
   "note": "Catalog-only list verified against live Supabase migration history on 2026-12-22. It records versions and names only; it is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
@@ -383,6 +383,10 @@
     {
       "version": "20261221232303",
       "name": "seed_marketplace_subcategories_v1"
+    },
+    {
+      "version": "20261221232642",
+      "name": "product_description_search_trgm_v1"
     }
   ]
 }
