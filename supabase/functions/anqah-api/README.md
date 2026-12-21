@@ -1,6 +1,6 @@
 # Souq Style — Supabase Edge API
 
-Active deployed version: **48 (ACTIVE)** as of 2026-12-22.
+Active deployed version: **49 (ACTIVE)** as of 2026-12-22.
 
 ## Database connection
 
@@ -67,3 +67,7 @@ The branch inventory movement trigger updates an existing row before attempting 
 - `furnishings` products are stored as `home_furnishings`.
 - `home` products are stored as `home_essentials`.
 - The database check constraint and Edge API resolver accept both values so home goods remain consistently typed as well as categorized.
+
+## Migration history
+
+- `20261221224720_expand_product_types_for_home_categories_v1` extends the validated `products.product_type` constraint to include `home_furnishings` and `home_essentials`.
