@@ -1,7 +1,7 @@
 {
   "projectId": "cceszlvajepbwfqfzphj",
   "snapshotDate": "2026-12-22",
-  "appliedCount": 97,
+  "appliedCount": 98,
   "note": "Catalog-only list verified against live Supabase migration history on 2026-12-22. It records versions and names only; it is not a complete SQL migration chain or full database backup.",
   "appliedMigrations": [
     {
@@ -391,6 +391,10 @@
     {
       "version": "20261221232942",
       "name": "products_description_en_search_trgm_v1"
+    },
+    {
+      "version": "20261221234412",
+      "name": "20261222024500_align_payment_proof_storage_scope_with_order_permissions_v1"
     }
   ]
 }
