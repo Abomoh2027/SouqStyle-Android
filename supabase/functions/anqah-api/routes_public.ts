@@ -8,6 +8,7 @@ import {
   getPermissions, hasPerm, publicUser, verifyPassword, hashPassword, dummyPasswordWork,
   clientIp, loginRetryAfter, recordLoginFailure, clearLoginFailures, LOGIN_LIMIT_PER_EMAIL, LOGIN_LIMIT_PER_IP, enrichProducts, DEMO_EMAILS,
   defaultSlugForMain, slugsForMain, uploadReviewImages, signReviewImagePaths, deleteReviewImagePaths,
+  uploadProductImages, deleteProductMediaPaths,
 } from "./core.ts";
 
 const COLORS = ["#9D2C4A", "#0F766E", "#B45309", "#0369A1", "#BE185D", "#7C3AED", "#111827"];
@@ -369,8 +370,23 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     const sizesText = normalizedVariants.length ? variantSizes.join(", ") : String(b.sizes || "");
     const colorsText = normalizedVariants.length ? variantColors.join(", ") : String(b.colors || "أسود,أبيض");
 
-    const created = await db.transaction(async (tx) => {
+    let uploadedProductImages: Array<{ path: string; url: string }> = [];
+    try {
+      uploadedProductImages = await uploadProductImages(storeId, user.id, b.imageDataUrls);
+    } catch (error) {
+      return fail((error as Error)?.message || "تعذر رفع صور المنتج.", 400);
+    }
+    const productImageUrls = uploadedProductImages.map((item) => item.url);
+    if (!productImageUrls.length && String(b.imageUrl || "").trim()) {
+      productImageUrls.push(String(b.imageUrl).trim().slice(0, 2048));
+    }
+
+    const productId = randomUUID();
+    let created: any;
+    try {
+      created = await db.transaction(async (tx) => {
       const [row] = await tx.insert(s.products).values({
+        id: productId,
         slug: "anqah-" + randomUUID().slice(0, 8),
         nameAr: String(b.title).trim(),
         descriptionAr: String(b.description || ""),
@@ -380,7 +396,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
         productType,
         priceYer: price,
         compareAtPriceYer: b.oldPrice ? parseInt(b.oldPrice) : null,
-        images: [String(b.imageUrl || "").trim() || "https://images.pexels.com/photos/13343424/pexels-photo-13343424.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"],
+        images: productImageUrls.length ? productImageUrls : ["https://images.pexels.com/photos/13343424/pexels-photo-13343424.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"],
         stockQuantity: totalStock,
         averageRating: 0,
         reviewCount: 0,
@@ -397,7 +413,13 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
         })));
       }
       return row;
-    });
+      });
+    } catch (error) {
+      if (uploadedProductImages.length) {
+        await deleteProductMediaPaths(uploadedProductImages.map((item) => item.path));
+      }
+      throw error;
+    }
 
     await audit(user.id, "product.created", "product", created.id, {
       title: created.nameAr,
@@ -406,7 +428,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       initialStock: totalStock,
     }, storeId);
     const [mapped] = await enrichProducts([created]);
-    return json({ product: mapped });
+    return json({ product: mapped, uploadedImageCount: uploadedProductImages.length });
   }
 
   if (req.method === "PATCH") {
