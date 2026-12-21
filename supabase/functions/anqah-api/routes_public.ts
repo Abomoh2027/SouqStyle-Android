@@ -904,3 +904,153 @@ export async function notificationsRoute(req: Request): Promise<Response> {
   }
   return fail("الطريقة غير مدعومة", 405);
 }
+
+
+/* ======================= customer address book ======================= */
+function addressInput(body: any) {
+  const recipientName = String(body.recipientName || "").trim();
+  const phone = String(body.phone || "").trim();
+  const city = String(body.city || "").trim();
+  const district = String(body.district || "").trim();
+  const addressLine = String(body.addressLine || "").trim();
+  const landmark = String(body.landmark || "").trim();
+  if (recipientName.length < 2 || recipientName.length > 100) throw new Error("أدخل اسم المستلم بطول يتراوح بين حرفين و100 حرف.");
+  if (!/^[0-9+() -]{7,25}$/.test(phone)) throw new Error("أدخل رقم هاتف صحيحاً يتضمن مفتاح الدولة.");
+  if (city.length < 2 || city.length > 80) throw new Error("أدخل المدينة بشكل صحيح.");
+  if (district.length > 100) throw new Error("اسم الحي أطول من المسموح.");
+  if (addressLine.length < 3 || addressLine.length > 300) throw new Error("أدخل العنوان بالتفصيل.");
+  if (landmark.length > 200) throw new Error("العلامة المميزة أطول من المسموح.");
+  return { recipientName, phone, city, district, addressLine, landmark };
+}
+
+function publicAddress(row: any) {
+  return {
+    id: row.id,
+    recipientName: row.recipientName,
+    phone: row.phone,
+    city: row.city,
+    district: row.district || "",
+    addressLine: row.addressLine,
+    landmark: row.landmark || "",
+    isDefault: !!row.isDefault,
+    createdAt: row.createdAt,
+  };
+}
+
+export async function addressesRoute(req: Request): Promise<Response> {
+  const user = await currentUser(req);
+  if (!user) return fail("سجّل الدخول لإدارة عناوين التوصيل", 401);
+
+  if (req.method === "GET") {
+    const rows = await db.select().from(s.addresses)
+      .where(eq(s.addresses.userId, user.id))
+      .orderBy(desc(s.addresses.isDefault), desc(s.addresses.createdAt));
+    return json({ addresses: rows.map(publicAddress) });
+  }
+
+  if (req.method === "POST") {
+    let values: ReturnType<typeof addressInput>;
+    try { values = addressInput(await readBody(req)); }
+    catch (error) { return fail((error as Error).message, 400); }
+    const body = await readBody(req);
+    const isDefaultRequested = body.isDefault === true;
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
+      const existing = await tx.select({ id: s.addresses.id }).from(s.addresses)
+        .where(eq(s.addresses.userId, user.id));
+      const makeDefault = isDefaultRequested || existing.length === 0;
+      if (makeDefault) {
+        await tx.update(s.addresses).set({ isDefault: false })
+          .where(eq(s.addresses.userId, user.id));
+      }
+      const [row] = await tx.insert(s.addresses).values({
+        userId: user.id,
+        ...values,
+        isDefault: makeDefault,
+      }).returning();
+      return row;
+    });
+    await audit(user.id, "address.created", "address", created.id, { isDefault: created.isDefault });
+    return json({ address: publicAddress(created) });
+  }
+
+  if (req.method === "PATCH") {
+    const body = await readBody(req);
+    const id = String(body.id || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return fail("معرّف العنوان غير صحيح", 400);
+    }
+    const [existing] = await db.select().from(s.addresses)
+      .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
+      .limit(1);
+    if (!existing) return fail("العنوان غير موجود في حسابك", 404);
+
+    if (body.action === "setDefault") {
+      const row = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
+        await tx.update(s.addresses).set({ isDefault: false })
+          .where(eq(s.addresses.userId, user.id));
+        const [updated] = await tx.update(s.addresses).set({ isDefault: true })
+          .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
+          .returning();
+        return updated;
+      });
+      await audit(user.id, "address.default_changed", "address", id, {});
+      return json({ address: publicAddress(row) });
+    }
+
+    let values: ReturnType<typeof addressInput>;
+    try { values = addressInput(body); }
+    catch (error) { return fail((error as Error).message, 400); }
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
+      const makeDefault = body.isDefault === true;
+      if (makeDefault) {
+        await tx.update(s.addresses).set({ isDefault: false })
+          .where(eq(s.addresses.userId, user.id));
+      }
+      const [updated] = await tx.update(s.addresses)
+        .set({ ...values, isDefault: makeDefault ? true : existing.isDefault })
+        .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
+        .returning();
+      return updated;
+    });
+    await audit(user.id, "address.updated", "address", id, { isDefault: row.isDefault });
+    return json({ address: publicAddress(row) });
+  }
+
+  if (req.method === "DELETE") {
+    const body = await readBody(req);
+    const id = String(body.id || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return fail("معرّف العنوان غير صحيح", 400);
+    }
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
+      const [existing] = await tx.select().from(s.addresses)
+        .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
+        .limit(1);
+      if (!existing) return { deleted: false, promoted: null };
+      await tx.delete(s.addresses).where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)));
+      let promoted = null;
+      if (existing.isDefault) {
+        const [next] = await tx.select().from(s.addresses)
+          .where(eq(s.addresses.userId, user.id))
+          .orderBy(desc(s.addresses.createdAt))
+          .limit(1);
+        if (next) {
+          const [updated] = await tx.update(s.addresses).set({ isDefault: true })
+            .where(and(eq(s.addresses.id, next.id), eq(s.addresses.userId, user.id)))
+            .returning();
+          promoted = updated ? publicAddress(updated) : null;
+        }
+      }
+      return { deleted: true, promoted };
+    });
+    if (!result.deleted) return fail("العنوان غير موجود في حسابك", 404);
+    await audit(user.id, "address.deleted", "address", id, { promotedDefault: !!result.promoted });
+    return json({ ok: true, promotedDefault: result.promoted });
+  }
+
+  return fail("الطريقة غير مدعومة", 405);
+}
