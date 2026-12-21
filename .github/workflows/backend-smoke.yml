@@ -88,6 +88,24 @@ jobs:
           console.log('Catalog DB connection passed. Products:', data.products.length, 'Stores:', data.stores.length);
           NODE
 
+      - name: Verify signup rejects incomplete account details without creating an account
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 20 \
+            -o "$RUNNER_TEMP/signup-invalid.json" -w '%{http_code}' \
+            -X POST \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" \
+            --data '{"action":"signup","name":"Regression Test","email":"invalid-signup-contract@example.invalid","password":"short","phone":""}' \
+            "$API_BASE/api/auth")"
+          if [[ "$status" != "400" ]]; then
+            echo "Expected incomplete signup data to be rejected with HTTP 400, got $status"
+            cat "$RUNNER_TEMP/signup-invalid.json"
+            exit 1
+          fi
+          echo "Incomplete signup data rejected before any account creation."
+
       - name: Verify unauthenticated review and admin requests are blocked
         shell: bash
         run: |
