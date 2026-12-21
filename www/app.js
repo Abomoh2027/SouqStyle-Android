@@ -836,6 +836,24 @@
           renderReviewImagePreviews(input);
         }
       }
+      else if (action === "add-address") showAddressForm();
+      else if (action === "edit-address") {
+        const address = state.addresses.find((item) => item.id === target.dataset.id);
+        if (address) showAddressForm(address);
+      }
+      else if (action === "set-default-address") {
+        await api("/api/addresses", { method: "PATCH", body: { id: target.dataset.id, action: "setDefault" } });
+        await loadPrivateData();
+        render();
+        toast("تم تعيين عنوان التوصيل الافتراضي.");
+      }
+      else if (action === "delete-address") {
+        if (!window.confirm("هل تريد حذف عنوان التوصيل هذا؟")) return;
+        await api("/api/addresses", { method: "DELETE", body: { id: target.dataset.id } });
+        await loadPrivateData();
+        render();
+        toast("تم حذف العنوان.");
+      }
       else if (action === "review-login") showLogin();
       else if (action === "report-review") {
         if (!state.user) { showLogin(); return; }
@@ -953,6 +971,26 @@
     } catch (error) { renderStatusError(error); }
   });
 
+  document.addEventListener("change", (event) => {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement) || select.id !== "checkout-saved-address") return;
+    const address = state.addresses.find((item) => item.id === select.value);
+    const form = select.closest("form");
+    if (!form) return;
+    const fields = {
+      "checkout-name": address?.recipientName || state.user?.name || "",
+      "checkout-phone": address?.phone || state.user?.phone || "",
+      "checkout-city": address?.city || "",
+      "checkout-district": address?.district || "",
+      "checkout-address": address?.addressLine || "",
+      "checkout-landmark": address?.landmark || "",
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      const field = form.querySelector("#" + id);
+      if (field) field.value = value;
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && modalRoot.querySelector("[data-modal-backdrop]")) modalRoot.innerHTML = "";
   });
@@ -1044,6 +1082,27 @@
         if (!state.products.length) await loadProducts();
         if (state.route !== "home" && !["offers","stores"].includes(state.route)) state.route="home";
         render();
+      }
+      else if (form.id === "address-form") {
+        const body = {
+          id: String(values.id || ""),
+          recipientName: String(values.recipientName || ""),
+          phone: String(values.phone || ""),
+          city: String(values.city || ""),
+          district: String(values.district || ""),
+          addressLine: String(values.addressLine || ""),
+          landmark: String(values.landmark || ""),
+          isDefault: values.isDefault === "true",
+        };
+        const editing = !!body.id;
+        const result = await api("/api/addresses", {
+          method: editing ? "PATCH" : "POST",
+          body,
+        });
+        modalRoot.innerHTML = "";
+        await loadPrivateData();
+        render();
+        toast(editing ? "تم تحديث عنوان التوصيل." : "تم حفظ عنوان التوصيل.");
       }
       else if (form.id === "login-form") {
         const email = String(values.email || "").trim();
