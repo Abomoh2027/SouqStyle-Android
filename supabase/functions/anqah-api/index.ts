@@ -36,6 +36,7 @@ Deno.serve(async (req: Request) => {
     }
   } catch (e) {
     console.error("anqah-api", route, e);
-    return fail((e as Error)?.message || "خطأ داخلي في الخادم", 500);
+    // Keep SQL, credentials, table names and stack details in server logs only.
+    return fail("تعذر إكمال الطلب حالياً بسبب مشكلة مؤقتة في الخادم. أعد المحاولة بعد قليل.", 500);
   }
 });
