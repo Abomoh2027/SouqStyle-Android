@@ -23,8 +23,10 @@ assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared 
 
 assert.match(apiSource, /home_furnishings/);
 assert.match(apiSource, /home_essentials/);
-assert.equal((apiSource.match(/pg_advisory_xact_lock\\(hashtext\\(\\$\\{user\\.id\\}::text\\)::bigint\\)/g) || []).length, 3,
-  "Every address-book write must serialize per user");
+const addressLocks = apiSource.match(/pg_advisory_xact_lock/g) || [];
+const addressLocksWithBigint = apiSource.match(/hashtext\(\$\{user\.id\}::text\)::bigint/g) || [];
+assert.equal(addressLocks.length, 3, "The three address-book writes must use a per-user transaction lock");
+assert.equal(addressLocksWithBigint.length, 3, "Every address-book lock must use the bigint advisory-lock overload");
 assert.match(apiSource, /defaultId = otherDefault\\?\\.id \\|\\| newestOther\\?\\.id \\|\\| id/,
   "Editing non-default addresses must preserve or restore one default");
 assert.match(apiSource, /if \\(existing\\.isDefault \\|\\| !defaultId\\) defaultId = remaining\\[0\\]\\?\\.id \\|\\| null/,
