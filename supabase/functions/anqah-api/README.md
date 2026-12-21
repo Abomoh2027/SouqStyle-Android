@@ -1,12 +1,13 @@
 # Souq Style — Supabase Edge API
 
-Active deployed version: **51 (ACTIVE)** as of 2026-12-22.
+Active deployed version: **52 (ACTIVE)** as of 2026-12-22.
 
 ## Database connection
 
 - The function prefers Supabase's managed `SUPABASE_DB_URL` environment variable.
 - `ANQAH_DB_URL` is retained only as a backwards-compatible fallback.
 - The standalone Android client never contains database connection strings, service-role keys, or other server secrets.
+- Public catalogue search accepts a bounded `q` term and applies name, description, brand, store-name and category-name matching in PostgreSQL, while retaining the published-product / active-store visibility constraints. Product name, brand and description use trigram indexes.
 - Postgres.js is configured with one connection, `prepare: false`, and SSL required for the Supabase transaction pooler.
 
 ## Session and permission model
