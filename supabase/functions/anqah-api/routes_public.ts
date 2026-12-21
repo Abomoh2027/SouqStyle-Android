@@ -328,7 +328,9 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       ]);
       const searchFilters = [
         ilike(s.products.nameAr, pattern),
+        ilike(s.products.nameEn, pattern),
         ilike(s.products.descriptionAr, pattern),
+        ilike(s.products.descriptionEn, pattern),
         ilike(s.products.brand, pattern),
       ];
       const matchingStoreIds = matchingStores.map((store) => store.id);
