@@ -123,15 +123,15 @@ export async function adminRoute(req: Request): Promise<Response> {
   return fail("الطريقة غير مدعومة", 405);
 }
 
-async function upsertOverride(membershipId: string, code: string, allowed: boolean, grantedBy: string) {
-  const [found] = await db.select().from(s.workspaceMemberPermissions)
+async function upsertOverride(membershipId: string, code: string, allowed: boolean, grantedBy: string, client: any = db) {
+  const [found] = await client.select().from(s.workspaceMemberPermissions)
     .where(and(eq(s.workspaceMemberPermissions.membershipId, membershipId), eq(s.workspaceMemberPermissions.permissionCode, code)))
     .limit(1);
   if (found) {
-    await db.update(s.workspaceMemberPermissions).set({ allowed, grantedBy, updatedAt: new Date() })
+    await client.update(s.workspaceMemberPermissions).set({ allowed, grantedBy, updatedAt: new Date() })
       .where(and(eq(s.workspaceMemberPermissions.membershipId, membershipId), eq(s.workspaceMemberPermissions.permissionCode, code)));
   } else {
-    await db.insert(s.workspaceMemberPermissions).values({ membershipId, permissionCode: code, allowed, grantedBy });
+    await client.insert(s.workspaceMemberPermissions).values({ membershipId, permissionCode: code, allowed, grantedBy });
   }
 }
 
@@ -571,9 +571,17 @@ async function adminPost(req: Request): Promise<Response> {
       if (action === "createStaff" || isStaffRole) {
         if (!workspaceId) workspaceId = user.primaryWorkspaceId || perms.memberships[0]?.workspaceId || null;
         if (!workspaceId) return fail("حدد مساحة العمل (المتجر)");
+        if (!isStaffRole) return fail("دور الموظف غير صحيح");
+        const [targetWorkspace] = await db.select({
+          id: s.workspaces.id,
+          workspaceType: s.workspaces.workspaceType,
+          status: s.workspaces.status,
+        }).from(s.workspaces).where(eq(s.workspaces.id, workspaceId)).limit(1);
+        if (!targetWorkspace || targetWorkspace.workspaceType !== "store" || targetWorkspace.status !== "active") {
+          return fail("إضافة الموظفين متاحة للمتاجر النشطة فقط", 409);
+        }
         const canTeam = hasPerm(perms, "team.manage", workspaceId);
         if (!canTeam) return deny("ليس لديك صلاحية إضافة موظفين في هذا المتجر (team.manage)");
-        if (!isStaffRole) return fail("دور الموظف غير صحيح");
       } else {
         if (!canManageUsers) return deny("إنشاء المستخدمين يتطلب صلاحية إدارة مستخدمي المنصة");
         if (!dev && ["developer", "admin", "system_admin"].includes(role)) return deny("فقط مطور النظام يمكنه إنشاء حسابات المديرين");
@@ -619,21 +627,60 @@ async function adminPost(req: Request): Promise<Response> {
 
     /* ---- scoped staff permissions: only the store team manager may delegate delegable codes ---- */
     if (action === "grantPermission") {
-      const membershipId = String(b.membershipId || "");
-      const [mem] = await db.select().from(s.workspaceMembers).where(eq(s.workspaceMembers.id, membershipId)).limit(1);
-      if (!mem) return fail("العضوية غير موجودة", 404);
-      if (!hasPerm(perms, "team.manage", mem.workspaceId)) return deny("لا تملك صلاحية إدارة صلاحيات الفريق");
-      const [cat] = await db.select().from(s.permissionCatalog)
-        .where(and(eq(s.permissionCatalog.code, String(b.permissionCode)), eq(s.permissionCatalog.isActive, true)))
-        .limit(1);
-      if (!cat) return fail("صلاحية غير معروفة");
-      if (!cat.delegable || String(b.permissionCode).startsWith("platform.")) {
-        return deny("هذه الصلاحية غير قابلة للتفويض من داخل المتجر");
-      }
-      if (mem.userId === user.id) return deny("لا يمكن تعديل صلاحيات عضويتك بنفسك");
-      await upsertOverride(membershipId, String(b.permissionCode), !!b.allowed, user.id);
+      const membershipId = String(b.membershipId || "").trim();
+      const permissionCode = String(b.permissionCode || "").trim();
+      if (!membershipId || !permissionCode) return fail("معرّف العضوية ورمز الصلاحية مطلوبان");
+      if (typeof b.allowed !== "boolean") return fail("حدد منح الصلاحية أو سحبها بوضوح");
+
+      const result = await db.transaction(async (tx) => {
+        const [mem] = await tx.select({
+          id: s.workspaceMembers.id,
+          workspaceId: s.workspaceMembers.workspaceId,
+          userId: s.workspaceMembers.userId,
+          memberRole: s.workspaceMembers.memberRole,
+          status: s.workspaceMembers.status,
+          workspaceType: s.workspaces.workspaceType,
+          workspaceStatus: s.workspaces.status,
+        }).from(s.workspaceMembers)
+          .innerJoin(s.workspaces, eq(s.workspaces.id, s.workspaceMembers.workspaceId))
+          .where(eq(s.workspaceMembers.id, membershipId))
+          .for("update")
+          .limit(1);
+        if (!mem) return { ok: false as const, status: 404, message: "العضوية أو المتجر غير موجود" };
+        if (mem.status !== "active" || mem.workspaceType !== "store" || mem.workspaceStatus !== "active") {
+          return { ok: false as const, status: 409, message: "لا يمكن تفويض صلاحيات لعضوية أو متجر غير نشط" };
+        }
+        if (!hasPerm(perms, "team.manage", mem.workspaceId)) {
+          return { ok: false as const, status: 403, message: "لا تملك صلاحية إدارة فريق هذا المتجر" };
+        }
+        if (mem.memberRole === "owner" || !STAFF_ROLES.includes(mem.memberRole)) {
+          return { ok: false as const, status: 403, message: "التفويض متاح لموظفي المتجر فقط ولا يغيّر صلاحيات المالك" };
+        }
+        if (mem.userId === user.id) {
+          return { ok: false as const, status: 403, message: "لا يمكن تعديل صلاحيات عضويتك بنفسك" };
+        }
+
+        const [target] = await tx.select({ id: s.profiles.id, accountStatus: s.profiles.accountStatus })
+          .from(s.profiles).where(eq(s.profiles.id, mem.userId)).for("update").limit(1);
+        if (!target || target.accountStatus !== "active") {
+          return { ok: false as const, status: 409, message: "لا يمكن تفويض صلاحيات لحساب موظف غير نشط" };
+        }
+
+        const [cat] = await tx.select().from(s.permissionCatalog)
+          .where(and(eq(s.permissionCatalog.code, permissionCode), eq(s.permissionCatalog.isActive, true)))
+          .limit(1);
+        if (!cat) return { ok: false as const, status: 400, message: "رمز الصلاحية غير معروف أو غير نشط" };
+        if (!cat.delegable || permissionCode.startsWith("platform.")) {
+          return { ok: false as const, status: 403, message: "هذه الصلاحية غير قابلة للتفويض من داخل المتجر" };
+        }
+
+        await upsertOverride(membershipId, permissionCode, b.allowed, user.id, tx);
+        return { ok: true as const, workspaceId: mem.workspaceId };
+      });
+
+      if (!result.ok) return fail(result.message, result.status);
       await audit(user.id, "permission.granted", "workspace_member", membershipId,
-        { code: b.permissionCode, allowed: !!b.allowed }, mem.workspaceId);
+        { code: permissionCode, allowed: b.allowed }, result.workspaceId);
       return json({ ok: true });
     }
 
@@ -845,9 +892,18 @@ async function adminPost(req: Request): Promise<Response> {
     }
 
     if (action === "extendTrial") {
-      const days = Math.max(1, Math.min(365, parseInt(b.days) || 30));
-      const [ws] = await db.select().from(s.workspaces).where(eq(s.workspaces.id, b.workspaceId)).limit(1);
-      if (!ws) return fail("المتجر غير موجود", 404);
+      if (!canApproveMerchants) return deny("تمديد فترة التجربة يتطلب صلاحية اعتماد التجار والمتاجر");
+      const workspaceId = String(b.workspaceId || "").trim();
+      if (!workspaceId) return fail("معرّف المتجر مطلوب");
+      const [ws] = await db.select().from(s.workspaces)
+        .where(eq(s.workspaces.id, workspaceId)).limit(1);
+      if (!ws || ws.workspaceType !== "store") return fail("المتجر غير موجود", 404);
+      const days = b.days === undefined || b.days === null || b.days === ""
+        ? 30
+        : Number.parseInt(String(b.days), 10);
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        return fail("مدة التمديد يجب أن تكون من يوم واحد إلى 365 يوماً");
+      }
       const now = new Date();
       const trialStart = ws.trialStartsAt || ws.trialStartedAt || now;
       const base = ws.trialEndsAt && new Date(ws.trialEndsAt) > now ? new Date(ws.trialEndsAt) : now;
@@ -977,6 +1033,20 @@ async function adminPost(req: Request): Promise<Response> {
           }
 
           if (b.approve) {
+            // A re-approved membership must not silently inherit stale delegated grants.
+            const [previousMembership] = await tx.select({ id: s.workspaceMembers.id })
+              .from(s.workspaceMembers)
+              .where(and(
+                eq(s.workspaceMembers.workspaceId, r.workspaceId),
+                eq(s.workspaceMembers.userId, r.userId),
+              ))
+              .for("update")
+              .limit(1);
+            if (previousMembership) {
+              await tx.delete(s.workspaceMemberPermissions)
+                .where(eq(s.workspaceMemberPermissions.membershipId, previousMembership.id));
+            }
+
             await tx.insert(s.workspaceMembers).values({
               workspaceId: r.workspaceId,
               userId: r.userId,
