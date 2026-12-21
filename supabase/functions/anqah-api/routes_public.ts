@@ -72,10 +72,10 @@ export async function authRoute(req: Request): Promise<Response> {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const phone = String(body.phone || "").trim();
-    const phoneDigits = phone.replace(/\\D/g, "");
+    const phoneDigits = phone.replace(/\D/g, "");
     const wantSeller = body.role === "seller" || body.role === "merchant";
-    if (name.length < 2 || name.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
-        password.length < 8 || password.length > 128 || !/^[+0-9()\\-\\s]{8,24}$/.test(phone) ||
+    if (name.length < 2 || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        password.length < 8 || password.length > 128 || !/^[+0-9()\-\s]{8,24}$/.test(phone) ||
         phoneDigits.length < 8 || phoneDigits.length > 15) {
       return fail("أدخل الاسم والبريد ورقم الهاتف مع مفتاح الدولة، واجعل كلمة المرور 8 أحرف على الأقل.");
     }
