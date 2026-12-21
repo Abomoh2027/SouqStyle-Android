@@ -798,13 +798,17 @@ export async function publicUser(u: any, perms?: any) {
 /* ---------------- catalog mapping ---------------- */
 export function mapProduct(p: any, store?: any, categorySlug?: string) {
   const slug = categorySlug || p.categorySlug || "";
+  const images = Array.isArray(p.images)
+    ? p.images.filter((url: unknown) => typeof url === "string" && !!url.trim()).slice(0, 5)
+    : [];
   return {
     id: p.id,
     title: p.nameAr,
     description: p.descriptionAr || "",
     price: Number(p.priceYer),
     oldPrice: p.compareAtPriceYer ? Number(p.compareAtPriceYer) : null,
-    imageUrl: (p.images && p.images[0]) || FALLBACK_IMG,
+    images,
+    imageUrl: images[0] || FALLBACK_IMG,
     stock: p.stockQuantity,
     rating: Number(p.averageRating || 0),
     reviewCount: p.reviewCount || 0,
