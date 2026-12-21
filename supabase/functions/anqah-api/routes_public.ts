@@ -1010,7 +1010,7 @@ export async function addressesRoute(req: Request): Promise<Response> {
           .where(eq(s.addresses.userId, user.id));
       }
       const [updated] = await tx.update(s.addresses)
-        .set({ ...values, isDefault: makeDefault ? true : existing.isDefault })
+        .set({ ...values, isDefault: makeDefault })
         .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
         .returning();
       return updated;
