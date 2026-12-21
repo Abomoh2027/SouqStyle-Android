@@ -156,6 +156,7 @@
     state.sellerOrders = [];
     state.favoriteIds = [];
     state.admin = null;
+    state.addresses = [];
     localStorage.removeItem(TOKEN_KEY);
     syncHeader();
   }
@@ -231,6 +232,7 @@
       state.unread = Number(results[2].value.unread || 0);
     }
     if (results[3].status === "fulfilled") state.addresses = results[3].value.addresses || [];
+    else state.addresses = [];
     syncHeader();
   }
 
