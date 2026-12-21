@@ -1,6 +1,6 @@
 # Souq Style — Supabase Edge API
 
-Active deployed version: **48 (ACTIVE)** as of 2026-12-21.
+Active deployed version: **48 (ACTIVE)** as of 2026-12-22.
 
 ## Database connection
 
@@ -61,3 +61,9 @@ The branch inventory movement trigger updates an existing row before attempting 
 - Default-address changes use a per-user transaction lock. Adding the first address makes it default; deleting a default promotes the newest remaining address.
 - The client clears cached addresses when the session is cleared, shows CRUD controls in the account page and pre-fills checkout from the saved default address.
 - The API never returns addresses for other users. RLS policies remain enabled on the existing table.
+
+## Home category product types
+
+- `furnishings` products are stored as `home_furnishings`.
+- `home` products are stored as `home_essentials`.
+- The database check constraint and Edge API resolver accept both values so home goods remain consistently typed as well as categorized.
