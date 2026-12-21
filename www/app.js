@@ -16,6 +16,7 @@
     products: [],
     stores: [],
     favoriteIds: [],
+    addresses: [],
     cart: [],
     guestCart: loadJson(GUEST_CART_KEY, []),
     orders: [],
@@ -221,7 +222,7 @@
   async function loadPrivateData() {
     if (!state.user) return;
     const results = await Promise.allSettled([
-      api("/api/cart"), api("/api/favorites"), api("/api/notifications"),
+      api("/api/cart"), api("/api/favorites"), api("/api/notifications"), api("/api/addresses"),
     ]);
     if (results[0].status === "fulfilled") state.cart = results[0].value.cart || [];
     if (results[1].status === "fulfilled") state.favoriteIds = results[1].value.favoriteIds || [];
@@ -229,6 +230,7 @@
       state.notifications = results[2].value.notifications || [];
       state.unread = Number(results[2].value.unread || 0);
     }
+    if (results[3].status === "fulfilled") state.addresses = results[3].value.addresses || [];
     syncHeader();
   }
 
@@ -406,15 +408,41 @@
     return `<div class="page-title"><span class="section-kicker">YOUR BAG</span><h1>سلة التسوق</h1><p>${items.length} عنصر في سلة الحساب${pendingGuestItems.length ? ` · ${pendingGuestItems.length} عنصر محفوظ محلياً` : ""}</p></div>${pendingMarkup}${serverMarkup}${summaryMarkup}`;
   }
 
+  function renderAddressBook() {
+    const addresses = Array.isArray(state.addresses) ? state.addresses : [];
+    const rows = addresses.length ? addresses.map((address) => `<article class="address-card">
+      <div class="address-card-heading"><strong>${esc(address.recipientName)}</strong>${address.isDefault ? '<span class="status-pill ok">العنوان الافتراضي</span>' : ""}</div>
+      <p>${esc(address.phone)} · ${esc(address.city)}${address.district ? " · " + esc(address.district) : ""}</p>
+      <p>${esc(address.addressLine)}${address.landmark ? " · " + esc(address.landmark) : ""}</p>
+      <div class="request-actions">${!address.isDefault ? `<button class="btn soft small" data-action="set-default-address" data-id="${esc(address.id)}">تعيين افتراضي</button>` : ""}<button class="btn outline small" data-action="edit-address" data-id="${esc(address.id)}">تعديل</button><button class="btn danger small" data-action="delete-address" data-id="${esc(address.id)}">حذف</button></div>
+    </article>`).join("") : '<div class="empty-state"><strong>لا توجد عناوين محفوظة بعد</strong><p>أضف عنوان منزلك أو عملك لتسهيل إتمام الطلبات القادمة.</p></div>';
+    return `<section class="panel"><div class="section-head"><div><span class="section-kicker">DELIVERY ADDRESSES</span><h2>عناوين التوصيل</h2><p>عناوينك خاصة بحسابك ولا تظهر للمستخدمين الآخرين.</p></div><button class="btn small" data-action="add-address">إضافة عنوان</button></div>${rows}</section>`;
+  }
+
+  function showAddressForm(address = null) {
+    const editing = !!address;
+    modal(editing ? "تعديل عنوان التوصيل" : "إضافة عنوان توصيل", `<form id="address-form" class="form-grid">
+      <input type="hidden" name="id" value="${esc(address?.id || "")}">
+      <div class="field full"><label>اسم المستلم</label><input name="recipientName" required minlength="2" maxlength="100" value="${esc(address?.recipientName || state.user?.name || "")}"></div>
+      <div class="field full"><label>رقم الهاتف مع مفتاح الدولة</label><input name="phone" type="tel" inputmode="tel" required maxlength="25" value="${esc(address?.phone || state.user?.phone || "")}"></div>
+      <div class="field"><label>المدينة</label><input name="city" required minlength="2" maxlength="80" value="${esc(address?.city || "")}" placeholder="صنعاء، عدن، جدة..."></div>
+      <div class="field"><label>الحي / المنطقة</label><input name="district" maxlength="100" value="${esc(address?.district || "")}"></div>
+      <div class="field full"><label>العنوان بالتفصيل</label><input name="addressLine" required minlength="3" maxlength="300" value="${esc(address?.addressLine || "")}" placeholder="الشارع، الحي، رقم المنزل أو الشقة"></div>
+      <div class="field full"><label>علامة مميزة (اختياري)</label><input name="landmark" maxlength="200" value="${esc(address?.landmark || "")}" placeholder="بجوار المسجد أو المتجر..."></div>
+      <div class="field full"><label class="inline-check"><input name="isDefault" type="checkbox" value="true" ${address?.isDefault || !editing ? "checked" : ""}> اجعل هذا العنوان الافتراضي</label></div>
+      <div class="field full"><button class="btn" type="submit">${editing ? "حفظ التعديلات" : "حفظ العنوان"}</button></div>
+    </form>`);
+  }
+
   function renderAccount() {
     if (!state.user) return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابك في سوق ستايل</h1><p>سجّل الدخول لمتابعة طلباتك وإدارة مفضلاتك.</p></div><div class="panel" style="max-width:560px;margin:auto"><h2>مرحباً بك</h2><p>يمكنك الدخول إلى حسابك أو إنشاء حساب جديد للشراء ومتابعة الطلبات.</p><div class="form-actions"><button class="btn" data-action="login">تسجيل الدخول</button><button class="btn outline" data-action="signup">إنشاء حساب</button></div></div>`;
     const pending = state.user.accountStatus === "pending";
     return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابي</h1></div><section class="panel"><div class="profile-card"><div class="profile-avatar">${esc((state.user.name||"م").slice(0,1))}</div><div class="profile-details"><h2>${esc(state.user.name)}</h2><p>${esc(state.user.email)} · ${esc(roleLabel())}</p><p>${esc(state.user.phone||"")}</p></div><button class="btn outline small" style="margin-inline-start:auto" data-action="logout">تسجيل الخروج</button></div>${pending?`<div class="notice">حسابك أو طلب متجرك بانتظار مراجعة الإدارة. ستصلك رسالة عند تحديث الحالة.</div>`:""}</section>
       <div class="stats-grid"><div class="stat-card"><small>نوع الحساب</small><strong style="font-size:16px">${esc(roleLabel())}</strong></div><div class="stat-card"><small>المتجر المرتبط</small><strong style="font-size:14px">${esc(state.user.storeName||"—")}</strong></div></div>
       <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
+      ${renderAddressBook()}
       ${state.user.role==="customer"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. يبدأ احتساب فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر من الإدارة.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
-
   function renderSeller() {
     const products = state.products.filter((p) => !!state.user?.primaryWorkspaceId && p.storeId === state.user.primaryWorkspaceId);
     const canManage = state.user?.permissions?.includes("products.manage") || isDeveloper();
@@ -736,9 +764,15 @@
 
   function showCheckout() {
     if (!state.user) return showLogin();
-    const name = state.user.name || "";
-    const phone = state.user.phone || "";
-    modal("إتمام الطلب", `<div class="notice">سيتم إنشاء طلب منفصل لكل متجر في سلتك. تُحسب رسوم التوصيل حسب المدينة والمنطقة، ويُطبّق التوصيل المجاني وفق شروط المتجر والحد المعتمد.</div><form id="checkout-form" class="form-grid"><div class="field"><label>اسم المستلم</label><input name="customerName" value="${esc(name)}" required></div><div class="field"><label>رقم الهاتف</label><input name="phone" type="tel" value="${esc(phone)}" required></div><div class="field"><label>المدينة</label><input name="city" required placeholder="مثال: صنعاء"></div><div class="field"><label>الحي / المنطقة</label><input name="district" placeholder="المنطقة"></div><div class="field full"><label>العنوان بالتفصيل</label><input name="address" required placeholder="الشارع، الحي، رقم المنزل"></div><div class="field full"><label>علامة مميزة (اختياري)</label><input name="landmark"></div><div class="field full"><label>ملاحظات للمتجر (اختياري)</label><textarea name="customerNote"></textarea></div><div class="field full"><button class="btn" type="submit">تأكيد وإرسال الطلب</button></div></form>`);
+    const defaultAddress = state.addresses.find((address) => address.isDefault) || state.addresses[0] || null;
+    const savedAddressSelect = state.addresses.length ? `<div class="field full"><label for="checkout-saved-address">استخدم عنواناً محفوظاً</label><select id="checkout-saved-address"><option value="">إدخال عنوان جديد</option>${state.addresses.map((address) => `<option value="${esc(address.id)}" ${address.id === defaultAddress?.id ? "selected" : ""}>${esc(address.recipientName)} · ${esc(address.city)}${address.isDefault ? " · افتراضي" : ""}</option>`).join("")}</select></div>` : `<div class="notice">يمكنك حفظ عناوينك من صفحة «حسابي» لاستخدامها في الطلبات القادمة.</div>`;
+    const name = defaultAddress?.recipientName || state.user.name || "";
+    const phone = defaultAddress?.phone || state.user.phone || "";
+    const city = defaultAddress?.city || "";
+    const district = defaultAddress?.district || "";
+    const addressLine = defaultAddress?.addressLine || "";
+    const landmark = defaultAddress?.landmark || "";
+    modal("إتمام الطلب", `<div class="notice">سيتم إنشاء طلب منفصل لكل متجر في سلتك. تُحسب رسوم التوصيل حسب المدينة والمنطقة، ويُطبّق التوصيل المجاني وفق شروط المتجر والحد المعتمد.</div><form id="checkout-form" class="form-grid">${savedAddressSelect}<div class="field"><label>اسم المستلم</label><input id="checkout-name" name="customerName" value="${esc(name)}" required></div><div class="field"><label>رقم الهاتف</label><input id="checkout-phone" name="phone" type="tel" value="${esc(phone)}" required></div><div class="field"><label>المدينة</label><input id="checkout-city" name="city" value="${esc(city)}" required placeholder="مثال: صنعاء"></div><div class="field"><label>الحي / المنطقة</label><input id="checkout-district" name="district" value="${esc(district)}" placeholder="المنطقة"></div><div class="field full"><label>العنوان بالتفصيل</label><input id="checkout-address" name="address" value="${esc(addressLine)}" required placeholder="الشارع، الحي، رقم المنزل"></div><div class="field full"><label>علامة مميزة (اختياري)</label><input id="checkout-landmark" name="landmark" value="${esc(landmark)}"></div><div class="field full"><label>ملاحظات للمتجر (اختياري)</label><textarea name="customerNote"></textarea></div><div class="field full"><button class="btn" type="submit">تأكيد وإرسال الطلب</button></div></form>`);
   }
 
   function showRequestStore() {
