@@ -1,5 +1,5 @@
 // Public + customer routes: auth, products, cart, favorites, reviews, notifications.
-import { eq, and, desc, inArray, isNull, sql } from "npm:drizzle-orm@0.45.2";
+import { eq, and, desc, inArray, isNull, ilike, or, sql } from "npm:drizzle-orm@0.45.2";
 import { randomUUID } from "node:crypto";
 import { db } from "./db.ts";
 import * as s from "./schema.ts";
@@ -261,7 +261,53 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       return json({ product: mapped, reviews: reviewItems });
     }
 
-    // The Edge Function connection bypasses RLS; include only published
+    // The Edge Function connection bypasses RLS; enforce public visibility and
+    // apply store/category/search filters in SQL before loading product rows.
+    const searchTerm = String(url.searchParams.get("q") || "").trim().slice(0, 100);
+    const activeStores = await db.select({ id: s.workspaces.id })
+      .from(s.workspaces)
+      .where(and(
+        eq(s.workspaces.workspaceType, "store"),
+        eq(s.workspaces.status, "active"),
+      ));
+    const activeStoreIds = activeStores.map((store) => store.id);
+    const filters = [
+      eq(s.products.isPublished, true),
+      inArray(s.products.storeId, activeStoreIds),
+    ];
+    let hasNoMatch = activeStoreIds.length === 0;
+
+    if (storeSlug) {
+      const [ws] = await db.select({ id: s.workspaces.id })
+        .from(s.workspaces)
+        .where(and(
+          eq(s.workspaces.slug, storeSlug),
+          eq(s.workspaces.workspaceType, "store"),
+          eq(s.workspaces.status, "active"),
+        ))
+        .limit(1);
+      if (ws) filters.push(eq(s.products.storeId, ws.id));
+      else hasNoMatch = true;
+    }
+
+    if (mainCat && mainCat !== "all") {
+      const slugs = slugsForMain(mainCat);
+      const cats = slugs.length
+        ? await db.select({ id: s.categories.id }).from(s.categories)
+            .where(and(
+              inArray(s.categories.slug, slugs),
+              eq(s.categories.isActive, true),
+              isNull(s.categories.deletedAt),
+            ))
+        : [];
+      const categoryIds = cats.map((category) => category.id);
+      if (categoryIds.length) filters.push(inArray(s.products.categoryId, categoryIds));
+      else hasNoMatch = true;
+    }
+
+    if (searchTerm) {
+      // Escape ILIKE wildcards so user text is treated as a literal substring.
+      const escapedTerm = searchTerm.replace(/[\\%_]/g, "\\\\    // The Edge Function connection bypasses RLS; include only published
     // products belonging to active store workspaces in the public catalogue.
     const activeStores = await db.select({ id: s.workspaces.id })
       .from(s.workspaces)
@@ -291,6 +337,42 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
       const ids = new Set(cats.map((c) => c.id));
       rows = rows.filter((r) => ids.has(r.categoryId));
     }
+    const products = await enrichProducts(rows);");
+      const pattern = `%${escapedTerm}%`;
+      const [matchingStores, matchingCategories] = await Promise.all([
+        db.select({ id: s.workspaces.id }).from(s.workspaces)
+          .where(and(
+            eq(s.workspaces.workspaceType, "store"),
+            eq(s.workspaces.status, "active"),
+            ilike(s.workspaces.name, pattern),
+          )),
+        db.select({ id: s.categories.id }).from(s.categories)
+          .where(and(
+            eq(s.categories.isActive, true),
+            isNull(s.categories.deletedAt),
+            or(
+              ilike(s.categories.nameAr, pattern),
+              ilike(s.categories.name, pattern),
+            ),
+          )),
+      ]);
+      const searchFilters = [
+        ilike(s.products.nameAr, pattern),
+        ilike(s.products.descriptionAr, pattern),
+        ilike(s.products.brand, pattern),
+      ];
+      const matchingStoreIds = matchingStores.map((store) => store.id);
+      const matchingCategoryIds = matchingCategories.map((category) => category.id);
+      if (matchingStoreIds.length) searchFilters.push(inArray(s.products.storeId, matchingStoreIds));
+      if (matchingCategoryIds.length) searchFilters.push(inArray(s.products.categoryId, matchingCategoryIds));
+      filters.push(or(...searchFilters)!);
+    }
+
+    const rows = !hasNoMatch
+      ? await db.select().from(s.products)
+          .where(and(...filters))
+          .orderBy(desc(s.products.createdAt))
+      : [];
     const products = await enrichProducts(rows);
     const stores = await db.select().from(s.workspaces)
       .where(and(
