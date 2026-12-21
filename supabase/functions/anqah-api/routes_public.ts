@@ -264,6 +264,7 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     // The Edge Function connection bypasses RLS; enforce public visibility and
     // apply store/category/search filters in SQL before loading product rows.
     const searchTerm = String(url.searchParams.get("q") || "").trim().slice(0, 100);
+    const subcategorySlug = String(url.searchParams.get("subcategory") || "").trim().slice(0, 80);
     const activeStores = await db.select({ id: s.workspaces.id })
       .from(s.workspaces)
       .where(and(
@@ -302,6 +303,18 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
         : [];
       const categoryIds = cats.map((category) => category.id);
       if (categoryIds.length) filters.push(inArray(s.products.categoryId, categoryIds));
+      else hasNoMatch = true;
+    }
+
+    if (subcategorySlug) {
+      const [subcategory] = await db.select({ id: s.categories.id }).from(s.categories)
+        .where(and(
+          eq(s.categories.slug, subcategorySlug),
+          eq(s.categories.isActive, true),
+          isNull(s.categories.deletedAt),
+        ))
+        .limit(1);
+      if (subcategory) filters.push(eq(s.products.categoryId, subcategory.id));
       else hasNoMatch = true;
     }
 
