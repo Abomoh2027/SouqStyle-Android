@@ -98,10 +98,15 @@ const SLUG_TO_MAIN: Record<string, string> = {
   "bags": "bags", "handbags": "bags", "shoulder-bags": "bags", "backpacks": "bags", "belt-bags": "bags",
   "bag-deals": "bags", "women-wallets": "bags",
   "health-beauty": "cosmetics", "perfumes": "cosmetics", "makeup": "cosmetics", "skincare": "cosmetics", "haircare": "cosmetics",
-  "accessories": "accessories", "accessory-watches": "accessories", "watches": "accessories",
+  "accessories": "accessories", "accessory-watches": "accessories", "watches": "accessories", "jewelry": "accessories",
+  "home-furnishings": "furnishings", "bedding": "furnishings", "bed-linen": "furnishings", "curtains": "furnishings",
+  "rugs-carpets": "furnishings", "furniture": "furnishings", "sofas": "furnishings", "mattresses": "furnishings",
+  "home-kitchen": "home", "kitchen-tools": "home", "kitchenware": "home", "tableware": "home",
+  "home-decor": "home", "household": "home", "cleaning-supplies": "home", "storage-organization": "home",
 };
 const DEFAULT_SLUG: Record<string, string> = {
-  clothes: "women-dresses", shoes: "shoes", bags: "handbags", cosmetics: "health-beauty", accessories: "accessories",
+  clothes: "women-dresses", shoes: "shoes", bags: "handbags", furnishings: "home-furnishings",
+  home: "home-kitchen", cosmetics: "health-beauty", accessories: "accessories",
 };
 
 export function mainCategoryOfSlug(slug?: string | null): string {
