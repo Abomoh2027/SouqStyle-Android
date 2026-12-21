@@ -131,6 +131,21 @@ jobs:
           fi
           echo "Incomplete signup data rejected before any account creation."
 
+      - name: Verify delivery address API requires an authenticated app session
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 20 \
+            -o "$RUNNER_TEMP/addresses-unauthenticated.json" -w '%{http_code}' \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$API_BASE/api/addresses")"
+          if [[ "$status" != "401" ]]; then
+            echo "Expected unauthenticated address access to be rejected with HTTP 401, got $status"
+            cat "$RUNNER_TEMP/addresses-unauthenticated.json"
+            exit 1
+          fi
+          echo "Private customer address book rejects unauthenticated access."
+
       - name: Verify unauthenticated review and admin requests are blocked
         shell: bash
         run: |
