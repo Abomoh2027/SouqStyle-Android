@@ -71,15 +71,19 @@ export async function authRoute(req: Request): Promise<Response> {
     const name = String(body.name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
+    const phone = String(body.phone || "").trim();
+    const phoneDigits = phone.replace(/\\D/g, "");
     const wantSeller = body.role === "seller" || body.role === "merchant";
-    if (!name || !email.includes("@") || password.length < 6) {
-      return fail("أدخل الاسم وبريداً صحيحاً وكلمة مرور من 6 أحرف على الأقل");
+    if (name.length < 2 || name.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+        password.length < 8 || password.length > 128 || !/^[+0-9()\\-\\s]{8,24}$/.test(phone) ||
+        phoneDigits.length < 8 || phoneDigits.length > 15) {
+      return fail("أدخل الاسم والبريد ورقم الهاتف مع مفتاح الدولة، واجعل كلمة المرور 8 أحرف على الأقل.");
     }
     const existing = await db.select({ id: s.profiles.id }).from(s.profiles).where(eq(s.profiles.email, email)).limit(1);
     if (existing.length) return fail("يوجد حساب بهذا البريد مسبقاً. جرّب تسجيل الدخول", 409);
 
     const user = await createProfile({
-      name, email, password, phone: String(body.phone || ""),
+      name, email, password, phone,
       role: wantSeller ? "merchant" : "customer",
       accountType: wantSeller ? "merchant" : "individual",
       accountStatus: wantSeller ? "pending" : "active",
@@ -95,7 +99,7 @@ export async function authRoute(req: Request): Promise<Response> {
       await db.update(s.profiles).set({ primaryWorkspaceId: ws.id }).where(eq(s.profiles.id, user.id));
       await db.insert(s.workspaceMembers).values({ workspaceId: ws.id, userId: user.id, memberRole: "owner", status: "pending", invitedBy: user.id });
       await db.insert(s.accountRequests).values({
-        userId: user.id, requestedRole: "merchant", workspaceId: ws.id, fullName: name, phone: String(body.phone || ""),
+        userId: user.id, requestedRole: "merchant", workspaceId: ws.id, fullName: name, phone,
         note: "طلب فتح متجر جديد — بانتظار اعتماد مدير النظام لبدء فترة التجربة (30 يوماً بدون عمولة)",
       });
       await audit(user.id, "merchant.requested", "workspace", ws.id, { storeName });
