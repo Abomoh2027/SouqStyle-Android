@@ -2,14 +2,14 @@
 
 ## الحالة الحالية — Android بواجهة محلية مستقلة
 
-**آخر تحديث: 17 ديسمبر 2026**
+**آخر تحديث: 22 ديسمبر 2026**
 
 تم تجهيز نسخة Android بواجهة محلية مضمّنة داخل APK عبر Capacitor. لم يعد التطبيق يوجّه إلى موقع Floot؛ ملفات الواجهة موجودة داخل المستودع في `www/index.html` و`www/styles.css` و`www/app.js`.
 
 - معرّف Android: `com.souqstyle.marketplace`
 - ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
 - الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
-- واجهة API النشطة: `anqah-api` الإصدار 38.
+- واجهة API النشطة: `anqah-api` الإصدار 54.
 - الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
 - الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
 
@@ -75,7 +75,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 ## Source of truth
 
 - واجهة Android المحلية: مجلد `www/` في هذا المستودع.
-- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 38.
+- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 54.
 - قاعدة البيانات: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`.
 - مجلد `floot-source-snapshot/` نسخة أرشيفية لبعض ملفات Floot السابقة، وليس مصدر الواجهة الذي يبنيه APK الحالي.
 - سجل `supabase/migrations/applied-migrations.json` قائمة بالإصدارات وأسماء الترحيلات المطبقة فقط، وليس نسخة SQL كاملة أو نسخة احتياطية قابلة للاستعادة.
@@ -84,7 +84,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 
 ## English
 
-The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v38 through the custom HTTPS `x-anqah-token` session contract.
+The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v54 through the custom HTTPS `x-anqah-token` session contract.
 
 **Standalone APK — Build 14:**
 https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-14/Souq-Style-Android.apk
@@ -151,8 +151,17 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - بناء GitHub Actions اكتمل بنجاح، بما في ذلك فحص `node --check www/app.js` وتجميع Android ونشر APK.
 - حجم APK: 4,083,106 بايت.
 - SHA-256: `7ee21871e66567966bfc00e49456d90db0371421905973406f8f9833d4ab8713`.
-- الإصدار الخلفي: `anqah-api` v38، وقائمة ترحيلات Supabase في المستودع تطابق 86 ترحيلاً مطبقاً.
+- الإصدار الخلفي: `anqah-api` v38، وقائمة ترحيلات Supabase في المستودع تطابق 97 ترحيلاً مطبقاً.
 - مساحة التاجر تتضمن محرر مخزون المتغيرات وتقرير فروقات الكتالوج والفروع للقراءة فقط.
 - يظهر تقرير المطابقة 9 فروقات قديمة في أربعة متاجر (زيادة رصيد الفروع عن الكتالوج بمقدار 1–2 وحدة). لم تتم تسويتها تلقائياً؛ يجب التحقق من الرصيد الفعلي واعتماد أي مصالحة لاحقة.
 - ملف APK يحتوي الواجهة محلياً ولا يتضمن رابط Floot أو `server.url` أو مفتاح `service_role`.
 - قد يتطلب التثبيت فوق نسخة أقدم إزالة التطبيق مرة واحدة بسبب عدم إعداد مفتاح Debug ثابت؛ بيانات الخادم تبقى في Supabase، بينما بيانات الجلسة والسلة المحلية قد تُمسح.
+
+
+## تحديث أمان الإدارة — 22 ديسمبر 2026
+
+- واجهة `anqah-api` النشطة هي الإصدار 54.
+- تمديد فترة التجربة يتطلب صلاحية اعتماد التجار والمتاجر، ولا يقبل إلا مساحة من نوع متجر.
+- تفويض صلاحيات الفريق يتحقق من نشاط العضوية والمتجر والحساب، ويقتصر على موظف نشط وصلاحية قابلة للتفويض؛ لا يسمح بتغيير صلاحيات المالك أو حساب الموظف نفسه.
+- إعادة اعتماد موظف تنظف تفويضات العضوية السابقة قبل إعادتها إلى الحالة النشطة.
+- سجل Supabase الحالي يحتوي على 97 ترحيلاً، وملف `applied-migrations.json` مطابق للسجل الحي بالترتيب.
