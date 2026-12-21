@@ -51,7 +51,6 @@ jobs:
           set -euo pipefail
           body="$(curl --fail --silent --show-error --max-time 20 \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             "$API_BASE/health")"
           printf '%s' "$body" | node -e '
             let data = "";
@@ -74,7 +73,6 @@ jobs:
           reviews_status="$(curl --silent --show-error --max-time 20 \
             -o "$RUNNER_TEMP/reviews-unauthenticated.json" -w '%{http_code}' \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             "$API_BASE/api/reviews")"
           if [[ "$reviews_status" != "401" ]]; then
             echo "Expected /api/reviews to reject unauthenticated access with 401, got $reviews_status"
@@ -85,7 +83,6 @@ jobs:
           admin_status="$(curl --silent --show-error --max-time 20 \
             -o "$RUNNER_TEMP/admin-unauthenticated.json" -w '%{http_code}' \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             "$API_BASE/api/admin?reviews=1")"
           if [[ "$admin_status" != "401" ]]; then
             echo "Expected /api/admin?reviews=1 to reject unauthenticated access with 401, got $admin_status"
