@@ -17,6 +17,9 @@ assert.match(source, /phoneDigits.length < 8/, "Signup must validate the interna
 assert.match(source, /furnishings/);
 assert.match(source, /home-kitchen/);
 assert.match(source, /PRODUCT_SUBCATEGORIES/, "Seller product form must offer subcategory choices");
+assert.match(source, /data-action="subcategory"/, "Customers must be able to select a catalog subcategory");
+assert.match(source, /p\.categorySlug === state\.subcategory/, "Catalog subcategory filtering must use the existing category slug");
+assert.match(source, /state\.subcategory = ""/, "Changing the main category must reset the selected subcategory");
 assert.match(source, /product-subcategory/, "Seller must be able to select a detailed product category");
 assert.match(source, /travel-bags/, "Bag subcategories must include travel bags");
 assert.match(source, /kitchen-tools/, "Home subcategories must include kitchen tools");
