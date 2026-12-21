@@ -29,7 +29,7 @@ function resolveProductType(explicit: unknown, categorySlug: string, mainCategor
   if (slug === "haircare" || /hair-care/.test(slug)) return "haircare";
   if (slug === "health-beauty") return "beauty_tools";
   if (/shoe|slipper/.test(slug)) return "shoes";
-  if (/bag|wallet|backpack|handbag/.test(slug)) return "bags";
+  if (/bag|wallet|backpack|handbag|luggage|suitcase/.test(slug)) return "bags";
   if (/accessor|watch|jewel/.test(slug)) return "accessories";
   if (/furnish|furniture|bedding|bed-linen|curtain|rug|carpet|sofa|mattress/.test(slug)) return "home_furnishings";
   if (/home|kitchen|household|tableware|cleaning|storage|decor/.test(slug)) return "home_essentials";
