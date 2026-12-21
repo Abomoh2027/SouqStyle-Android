@@ -455,7 +455,7 @@
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
-      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select name="category"><option value="clothes">ملابس</option><option value="shoes">أحذية</option><option value="bags">حقائب</option><option value="cosmetics">جمال وعطور</option><option value="accessories">إكسسوارات</option></select></div><div class="field full"><label>رابط صورة المنتج (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
+      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select name="category"><option value="clothes">ملابس</option><option value="shoes">أحذية</option><option value="bags">حقائب</option><option value="cosmetics">جمال وعطور</option><option value="accessories">إكسسوارات</option></select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
       ${discrepancyPanel}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE ORDERS</span><h2>طلبات المتجر</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${renderOrders(state.sellerOrders,true)}</section>`;
@@ -605,6 +605,15 @@
     ).join("");
   }
 
+  function renderProductImagePreviews(input) {
+    const container = input?.closest("form")?.querySelector("#product-image-preview");
+    if (!container) return;
+    const images = Array.isArray(input._souqPreparedImages) ? input._souqPreparedImages : [];
+    container.innerHTML = images.map((url, index) =>
+      '<div class="review-upload-thumb"><img src="' + esc(url) + '" alt="صورة المنتج ' + (index + 1) + '"><button type="button" class="review-remove-image" data-action="remove-product-image" data-index="' + index + '" aria-label="إزالة الصورة">×</button></div>'
+    ).join("");
+  }
+
   function renderReviewSection(product) {
     const items = state.productReviews.length
       ? state.productReviews.slice(0, 5).map((review) => {
@@ -619,7 +628,7 @@
         }).join("")
       : "<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>";
     const form = state.user
-      ? '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '"><div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div><div class="field full"><label>صور توضح تجربتك (اختياري)</label><input id="review-images-input" name="reviewImages" type="file" accept="image/jpeg,image/png,image/webp" multiple><small class="muted">حتى 3 صور. تُضغط الصور تلقائياً قبل رفعها إلى التخزين الآمن.</small><div id="review-image-preview" class="review-upload-preview"></div></div><div class="field full"><button class="btn" type="submit">إرسال التقييم للمراجعة</button></div></form></div>'
+      ? '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '"><div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div><div class="field full"><label>صور توضح تجربتك (اختياري)</label><input id="review-images-input" name="reviewImages" type="file" accept="image/*" multiple><small class="muted">حتى 3 صور. تُضغط الصور تلقائياً قبل رفعها إلى التخزين الآمن.</small><div id="review-image-preview" class="review-upload-preview"></div></div><div class="field full"><button class="btn" type="submit">إرسال التقييم للمراجعة</button></div></form></div>'
       : '<div class="review-submit"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class="btn soft small" type="button" data-action="review-login">تسجيل الدخول</button></div>';
     return '<section class="panel" style="margin-top:18px"><h3>تقييمات العملاء</h3>' + items + form + '</section>';
   }
@@ -636,7 +645,11 @@
       const sizes = String(p.sizes || "").split(/[,،]/).map(s=>s.trim()).filter(Boolean);
       const colors = String(p.colors || "").split(/[,،]/).map(s=>s.trim()).filter(Boolean);
       const offer = Number(p.oldPrice||0)>Number(p.price||0);
-      modal(p.title, `<div class="product-modal-grid"><div>${p.imageUrl?`<img src="${esc(p.imageUrl)}" alt="${esc(p.title)}">`:`<div class="product-image-fallback" style="height:270px">◇</div>`}</div><div><div class="product-meta"><span>${esc(p.storeName||"")}</span><span>${Number(p.rating||0)>0 ? `★ ${Number(p.rating).toFixed(1)}` : "جديد"} (${Number(p.reviewCount||0)})</span></div><h3>${esc(p.title)}</h3><p class="muted" style="font-size:12px;line-height:1.8">${esc(p.description||"لا يوجد وصف إضافي لهذا المنتج.")}</p><div class="price-row"><span class="price">${money(p.price)}</span>${offer?`<span class="old-price">${money(p.oldPrice)}</span>`:""}</div><p class="stock-note">${Number(p.stock||0)>0?`المخزون المتاح: ${Number(p.stock)}`:"قد لا يكون المنتج متاحاً حالياً"}</p>
+      const productImages = (Array.isArray(p.images) ? p.images : [p.imageUrl]).filter(Boolean).slice(0, 5);
+      const productImageThumbs = productImages.length > 1
+        ? `<div class="product-gallery-thumbs">${productImages.map((url,index)=>`<button class="product-gallery-thumb" type="button" data-action="preview-product-image" data-url="${esc(url)}" aria-label="معاينة الصورة ${index+1}"><img src="${esc(url)}" alt="صورة المنتج ${index+1}" loading="lazy"></button>`).join("")}</div>`
+        : "";
+      modal(p.title, `<div class="product-modal-grid"><div>${p.imageUrl?`<img src="${esc(p.imageUrl)}" alt="${esc(p.title)}">`:`<div class="product-image-fallback" style="height:270px">◇</div>`}${productImageThumbs}</div><div><div class="product-meta"><span>${esc(p.storeName||"")}</span><span>${Number(p.rating||0)>0 ? `★ ${Number(p.rating).toFixed(1)}` : "جديد"} (${Number(p.reviewCount||0)})</span></div><h3>${esc(p.title)}</h3><p class="muted" style="font-size:12px;line-height:1.8">${esc(p.description||"لا يوجد وصف إضافي لهذا المنتج.")}</p><div class="price-row"><span class="price">${money(p.price)}</span>${offer?`<span class="old-price">${money(p.oldPrice)}</span>`:""}</div><p class="stock-note">${Number(p.stock||0)>0?`المخزون المتاح: ${Number(p.stock)}`:"قد لا يكون المنتج متاحاً حالياً"}</p>
       ${Array.isArray(p.variants)&&p.variants.length?`<b style="font-size:11px">اختر المقاس واللون المتاح</b><div class="choice-row">${p.variants.map(v=>{const label=[v.colorLabel,v.sizeLabel].filter(Boolean).join(" / ")||"خيار متاح";const stock=Number(v.stockQuantity||0);return `<button class="choice" data-action="select-variant" data-variant-id="${esc(v.id)}" data-size="${esc(v.sizeLabel||"")}" data-color="${esc(v.colorLabel||"")}" ${stock<=0?"disabled":""}>${esc(label)} · ${stock}</button>`;}).join("")}</div>`:`${sizes.length?`<b style="font-size:11px">المقاس</b><div class="choice-row">${sizes.map(s=>`<button class="choice" data-action="select-size" data-value="${esc(s)}">${esc(s)}</button>`).join("")}</div>`:""}
       ${colors.length?`<b style="font-size:11px">اللون</b><div class="choice-row">${colors.map(c=>`<button class="choice" data-action="select-color" data-value="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}`}
       <button class="btn" style="width:100%" data-action="detail-add" data-id="${esc(p.id)}">أضف إلى السلة</button></div></div>
@@ -741,6 +754,18 @@
       else if (action === "preview-review-image") {
         const url = target.dataset.url || "";
         if (url) modal("معاينة صورة التقييم", '<div class="review-image-full"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم"></div><button class="btn" type="button" data-action="close-modal">إغلاق</button>');
+      }
+      else if (action === "preview-product-image") {
+        const url = target.dataset.url || "";
+        if (url) modal("معاينة صورة المنتج", '<div class="review-image-full"><img src="' + esc(url) + '" alt="صورة المنتج"></div><button class="btn" type="button" data-action="close-modal">إغلاق</button>');
+      }
+      else if (action === "remove-product-image") {
+        const input = document.getElementById("product-images-input");
+        const index = Number(target.dataset.index);
+        if (input && Array.isArray(input._souqPreparedImages) && Number.isInteger(index)) {
+          input._souqPreparedImages.splice(index, 1);
+          renderProductImagePreviews(input);
+        }
       }
       else if (action === "remove-review-image") {
         const input = document.getElementById("review-images-input");
@@ -871,31 +896,39 @@
 
   document.addEventListener("change", async (event) => {
     const input = event.target;
-    if (!(input instanceof HTMLInputElement) || input.id !== "review-images-input") return;
+    if (!(input instanceof HTMLInputElement)) return;
+    const isProductInput = input.id === "product-images-input";
+    const isReviewInput = input.id === "review-images-input";
+    if (!isProductInput && !isReviewInput) return;
+
     const selected = Array.from(input.files || []);
     input.value = "";
     if (!selected.length) return;
     const existing = Array.isArray(input._souqPreparedImages) ? input._souqPreparedImages : [];
     if (existing.length + selected.length > 3) {
-      toast("يمكن إرفاق ثلاث صور كحد أقصى لكل تقييم.", true);
+      toast(isProductInput ? "يمكن إضافة ثلاث صور كحد أقصى لكل منتج." : "يمكن إرفاق ثلاث صور كحد أقصى لكل تقييم.", true);
       return;
     }
+
     const form = input.closest("form");
     const submit = form?.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
     try {
       const prepared = [];
       for (const file of selected) {
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-          throw new Error("استخدم صور JPG أو PNG أو WebP فقط.");
+        if (!file.type || !file.type.startsWith("image/")) {
+          throw new Error("اختر ملف صورة من ألبوم الهاتف أو ملفات الصور.");
         }
         if (file.size > 8 * 1024 * 1024) throw new Error("حجم الصورة الأصلية أكبر من 8 ميغابايت.");
         prepared.push(await compressReviewPhoto(file));
       }
       const totalBytes = [...existing, ...prepared].reduce((sum, url) => sum + Math.ceil(url.length * 0.75), 0);
-      if (totalBytes > 3_900_000) throw new Error("إجمالي الصور المضغوطة كبير. أزل صورة أو اختر صوراً أصغر.");
+      const maxTotalBytes = isProductInput ? 4_800_000 : 3_900_000;
+      if (totalBytes > maxTotalBytes) throw new Error("إجمالي الصور المضغوطة كبير. أزل صورة أو اختر صوراً أصغر.");
       input._souqPreparedImages = [...existing, ...prepared];
-      renderReviewImagePreviews(input);
+      if (isProductInput) renderProductImagePreviews(input);
+      else renderReviewImagePreviews(input);
+      toast("تم تجهيز الصور ومعاينتها. ستُرفع عند حفظ النموذج.");
     } catch (error) {
       toast(error.message || "تعذر تجهيز الصور للرفع.", true);
     } finally {
@@ -977,8 +1010,14 @@
         });
         if (variants.length > 100) throw new Error("الحد الأعلى 100 تركيبة للمنتج.");
         const totalStock = variants.reduce((sum, item) => sum + item.stockQuantity, 0);
-        await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, imageUrl: values.imageUrl, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
-        await loadProducts(); await refreshOrders(true); toast(variants.length ? `تم حفظ المنتج و${variants.length} تركيبة مخزون بإجمالي ${totalStock} قطعة.` : "تم حفظ المنتج."); await openRoute("seller");
+        const imageInput = form.querySelector("#product-images-input");
+        const imageDataUrls = Array.isArray(imageInput?._souqPreparedImages) ? imageInput._souqPreparedImages : [];
+        const created = await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
+        await loadProducts(); await refreshOrders(true);
+        const baseMessage = variants.length ? `تم حفظ المنتج و${variants.length} تركيبة مخزون بإجمالي ${totalStock} قطعة.` : "تم حفظ المنتج.";
+        const imageMessage = Number(created.uploadedImageCount || 0) ? ` وتم رفع ${Number(created.uploadedImageCount)} صور من الهاتف.` : "";
+        toast(baseMessage + imageMessage);
+        await openRoute("seller");
       }
       else if (form.id === "platform-grant-form") {
         await api("/api/admin", { method: "POST", body: { action: "grantPlatformPermission", userId: values.userId, permissionCode: values.permissionCode, allowed: values.allowed === "true" } });
