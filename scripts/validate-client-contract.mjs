@@ -29,6 +29,10 @@ assert.match(source, /\/api\/addresses/, "Saved addresses must load from the pro
 assert.match(source, /checkout-saved-address/, "Checkout must allow a saved delivery address");
 assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared on session changes");
 
+const categoryInsert = apiSource.match(/db\.insert\(s\.categories\)\.values\(\{([\s\S]*?)\}\)/);
+assert.ok(categoryInsert, "API must retain safe category creation for new slugs");
+assert.match(categoryInsert[1], /\bname:\s*categoryName/, "Category creation must satisfy categories.name NOT NULL");
+assert.match(categoryInsert[1], /\bnameAr:\s*categoryName/, "Category creation must preserve the Arabic label");
 assert.match(apiSource, /home_furnishings/);
 assert.match(apiSource, /home_essentials/);
 assert.match(apiSource, /luggage|suitcase/, "API must recognize travel bag product subcategories");
