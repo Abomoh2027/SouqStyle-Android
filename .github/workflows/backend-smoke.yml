@@ -105,6 +105,30 @@ jobs:
             node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!Array.isArray(data.products)||!Array.isArray(data.stores)){console.error("Invalid category response:",process.argv[2]);process.exit(1)} console.log("Category filter passed:",process.argv[2],"products:",data.products.length)' "$RUNNER_TEMP/catalog-$category.json" "$category"
           done
 
+      - name: Verify server-side catalogue search
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe="souqstyle_catalog_probe_7d2f9a1c_no_match"
+          status="$(curl --silent --show-error --max-time 25 \
+            -o "$RUNNER_TEMP/catalog-search.json" -w '%{http_code}' \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$API_BASE/api/products?q=$probe")"
+          if [[ "$status" != "200" ]]; then
+            echo "Expected catalogue search to return HTTP 200, got $status"
+            cat "$RUNNER_TEMP/catalog-search.json"
+            exit 1
+          fi
+          node - "$RUNNER_TEMP/catalog-search.json" <<'NODE'
+          const fs = require('node:fs');
+          const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!Array.isArray(data.products) || !Array.isArray(data.stores) || data.products.length !== 0) {
+            console.error('Search endpoint did not return an empty product list for a unique non-matching term.');
+            process.exit(1);
+          }
+          console.log('Server-side search filters non-matching catalogue results.');
+          NODE
+
       - name: Verify signup rejects incomplete account details without creating an account
         shell: bash
         run: |
