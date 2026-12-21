@@ -1056,6 +1056,7 @@
       else if (form.id === "product-form") {
         const category = values.category || "clothes";
         const categorySlug = { clothes:"women-dresses", shoes:"shoes", bags:"handbags", furnishings:"home-furnishings", home:"home-kitchen", cosmetics:"health-beauty", accessories:"accessories" }[category];
+        const categoryLabel = { clothes:"ملابس وأزياء", shoes:"أحذية", bags:"حقائب وشنط", furnishings:"مفروشات وأثاث", home:"أدوات منزلية", cosmetics:"جمال وعطور وعناية", accessories:"إكسسوارات" }[category] || "منتجات متنوعة";
         const variantLines = String(values.variantsText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         const variants = variantLines.map((line, index) => {
           const parts = line.split("|").map(part => part.trim());
@@ -1075,7 +1076,7 @@
         const totalStock = variants.reduce((sum, item) => sum + item.stockQuantity, 0);
         const imageInput = form.querySelector("#product-images-input");
         const imageDataUrls = Array.isArray(imageInput?._souqPreparedImages) ? imageInput._souqPreparedImages : [];
-        const created = await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
+        const created = await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, categoryName: categoryLabel, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
         await loadProducts(); await refreshOrders(true);
         const baseMessage = variants.length ? `تم حفظ المنتج و${variants.length} تركيبة مخزون بإجمالي ${totalStock} قطعة.` : "تم حفظ المنتج.";
         const imageMessage = Number(created.uploadedImageCount || 0) ? ` وتم رفع ${Number(created.uploadedImageCount)} صور من الهاتف.` : "";
