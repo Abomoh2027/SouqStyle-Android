@@ -4,13 +4,13 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 54 (ACTIVE)**, source mirror synchronized 2026-12-22
-- Applied migration history: **97 records**, verified against the live Supabase migration list on 2026-12-22
+- Edge Function: `anqah-api` — live deployment **version 56 (ACTIVE)**, source mirror synchronized 2026-12-22
+- Applied migration history: **98 records**, verified against the live Supabase migration list on 2026-12-22
 
 ## Repository contents
 
 - `functions/anqah-api/`: seven source files mirrored from the deployed function; keep the mirror synchronized with the live deployment.
-- `migrations/applied-migrations.json`: catalog of the 97 applied migration versions and names. It is not a replayable migration chain.
+- `migrations/applied-migrations.json`: catalog of the 98 applied migration versions and names. It is not a replayable migration chain.
 - `migrations/20261216011345_fix_branch_inventory_adjustment_update_before_insert_v1.sql`: fixes branch inventory adjustments so existing rows are updated before inserts are attempted for negative deltas.
 - The repository does not contain private customer rows, password hashes, sessions, orders or payment data. This is not a full disaster-recovery backup.
 
@@ -52,3 +52,9 @@ The migration manifest lists applied versions only. It is not a full migration S
 - API v54 scopes staff permission delegation to an active membership in an active store, an active staff account, and a delegable non-platform permission. Owners and self-membership changes are rejected.
 - Creating staff accounts now requires an active store workspace even for platform-level user managers. Re-approving a staff request clears old membership overrides before reactivation, so removed staff do not regain stale delegated permissions.
 - `tests/admin_routes_security_static_test.ts` adds source-level regression checks for these route guards. Run with `deno test supabase/tests/admin_routes_security_static_test.ts`.
+
+
+- Migration `20261221234412_20261222024500_align_payment_proof_storage_scope_with_order_permissions_v1.sql` aligns the private payment-proof storage read policy with the explicit `orders.view` permission helper. Platform administrators without `orders.view_all` or `platform.orders.manage` no longer inherit global proof-image access; store staff remain scoped to active, authorized stores.
+- The same migration corrects the store payment-proof queue's recipient-name fallback to read `shipping_address.name` written by the checkout API, while retaining historical `recipient_name` compatibility.
+- API v56 runs order-status compare-and-set updates inside a transaction with the verified app-session user ID set locally for database triggers. Cancellation restock movements and order-event audit actors can therefore retain the responsible user instead of a null actor.
+- `tests/payment_returns_security_test.sql` passed 28 checks covering payment storage privacy, store and platform scoping, return workflow permissions, customer ownership, RLS and direct table grants. `tests/order_routes_security_static_test.ts` adds regression checks for order API scope and trigger attribution.
