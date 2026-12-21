@@ -400,6 +400,109 @@ function storageHeaders(key: string): Record<string, string> {
   return { apikey: key, Authorization: `Bearer ${key}` };
 }
 
+
+const PRODUCT_MEDIA_BUCKET = "product-media";
+const PRODUCT_IMAGE_MAX_BYTES = 1_258_291;
+const PRODUCT_IMAGE_MAX_COUNT = 3;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function uploadProductImages(
+  workspaceId: string,
+  userId: string,
+  input: unknown,
+): Promise<Array<{ path: string; url: string }>> {
+  if (input == null) return [];
+  if (!Array.isArray(input)) throw new Error("صيغة صور المنتج غير صحيحة.");
+  if (input.length > PRODUCT_IMAGE_MAX_COUNT) throw new Error("يمكن إضافة ثلاث صور كحد أقصى لكل منتج.");
+  if (!input.length) return [];
+  if (!UUID_PATTERN.test(workspaceId) || !UUID_PATTERN.test(userId)) {
+    throw new Error("تعذر التحقق من المتجر أو حساب صاحب الصورة.");
+  }
+
+  const { base, key } = supabaseStorageConfig();
+  const uploaded: Array<{ path: string; url: string }> = [];
+  let totalBytes = 0;
+
+  try {
+    for (const item of input) {
+      if (typeof item !== "string" || item.length > 1_800_000) {
+        throw new Error("حجم الصورة أو بياناتها أكبر من الحد المسموح.");
+      }
+      const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(item);
+      if (!match) throw new Error("استخدم صور JPG أو PNG أو WebP فقط.");
+      const mime = match[1];
+      const bytes = Uint8Array.from(atob(match[2]), (ch) => ch.charCodeAt(0));
+      if (!bytes.length || bytes.length > PRODUCT_IMAGE_MAX_BYTES) {
+        throw new Error("يجب ألا يتجاوز حجم الصورة الواحدة 1.2 ميغابايت بعد الضغط.");
+      }
+      totalBytes += bytes.length;
+      if (totalBytes > PRODUCT_IMAGE_MAX_BYTES * PRODUCT_IMAGE_MAX_COUNT) {
+        throw new Error("إجمالي حجم صور المنتج يتجاوز الحد المسموح.");
+      }
+
+      const isJpeg = mime === "image/jpeg" && bytes.length >= 3 &&
+        bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = mime === "image/png" && bytes.length >= 8 &&
+        [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v);
+      const isWebp = mime === "image/webp" && bytes.length >= 12 &&
+        String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+        String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      if (!isJpeg && !isPng && !isWebp) throw new Error("محتوى الصورة لا يطابق نوع الملف.");
+
+      const extension = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+      const path = workspaceId + "/" + userId + "/" + randomUUID() + "." + extension;
+      const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+      const response = await fetch(base + "/storage/v1/object/" + PRODUCT_MEDIA_BUCKET + "/" + encodedPath, {
+        method: "POST",
+        headers: {
+          ...storageHeaders(key),
+          "Content-Type": mime,
+          "Cache-Control": "3600",
+          "x-upsert": "false",
+        },
+        body: bytes,
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 240);
+        console.error("product image upload failed", response.status, detail);
+        throw new Error("تعذر رفع صورة المنتج إلى التخزين. تحقق من الاتصال ثم أعد المحاولة.");
+      }
+
+      uploaded.push({
+        path,
+        url: base + "/storage/v1/object/public/" + PRODUCT_MEDIA_BUCKET + "/" + encodedPath,
+      });
+    }
+    return uploaded;
+  } catch (error) {
+    await deleteProductMediaPaths(uploaded.map((item) => item.path));
+    throw error;
+  }
+}
+
+export async function deleteProductMediaPaths(input: unknown): Promise<void> {
+  const paths = Array.isArray(input)
+    ? input.filter((path): path is string =>
+      typeof path === "string" &&
+      /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(path)
+    )
+    : [];
+  if (!paths.length) return;
+  try {
+    const { base, key } = supabaseStorageConfig();
+    const response = await fetch(base + "/storage/v1/object/" + PRODUCT_MEDIA_BUCKET, {
+      method: "DELETE",
+      headers: { ...storageHeaders(key), "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: [...new Set(paths)] }),
+    });
+    if (!response.ok) {
+      console.warn("product image cleanup failed", response.status, (await response.text().catch(() => "")).slice(0, 200));
+    }
+  } catch (error) {
+    console.warn("product image cleanup unavailable", error);
+  }
+}
+
 export async function uploadReviewImages(userId: string, reviewId: string, input: unknown): Promise<string[]> {
   if (input == null) return [];
   if (!Array.isArray(input)) throw new Error("صيغة صور التقييم غير صحيحة.");
