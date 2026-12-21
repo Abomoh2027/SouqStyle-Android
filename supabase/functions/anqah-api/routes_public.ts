@@ -953,12 +953,15 @@ export async function addressesRoute(req: Request): Promise<Response> {
     let values: ReturnType<typeof addressInput>;
     try { values = addressInput(body); }
     catch (error) { return fail((error as Error).message, 400); }
-    const isDefaultRequested = body.isDefault === true;
+
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text)::bigint)`);
-      const existing = await tx.select({ id: s.addresses.id }).from(s.addresses)
-        .where(eq(s.addresses.userId, user.id));
-      const makeDefault = isDefaultRequested || existing.length === 0;
+      const existing = await tx.select().from(s.addresses)
+        .where(eq(s.addresses.userId, user.id))
+        .orderBy(desc(s.addresses.createdAt));
+      // Keep exactly one default. If older rows have none, the first new
+      // address becomes the default even when the checkbox was not selected.
+      const makeDefault = body.isDefault === true || !existing.some((row) => row.isDefault);
       if (makeDefault) {
         await tx.update(s.addresses).set({ isDefault: false })
           .where(eq(s.addresses.userId, user.id));
@@ -980,43 +983,63 @@ export async function addressesRoute(req: Request): Promise<Response> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       return fail("معرّف العنوان غير صحيح", 400);
     }
-    const [existing] = await db.select().from(s.addresses)
-      .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
-      .limit(1);
-    if (!existing) return fail("العنوان غير موجود في حسابك", 404);
 
-    if (body.action === "setDefault") {
-      const row = await db.transaction(async (tx) => {
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
+    let values: ReturnType<typeof addressInput> | null = null;
+    if (body.action !== "setDefault") {
+      try { values = addressInput(body); }
+      catch (error) { return fail((error as Error).message, 400); }
+    }
+
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text)::bigint)`);
+      const rows = await tx.select().from(s.addresses)
+        .where(eq(s.addresses.userId, user.id))
+        .orderBy(desc(s.addresses.createdAt));
+      const existing = rows.find((row) => row.id === id);
+      if (!existing) return { found: false, row: null };
+
+      if (body.action === "setDefault") {
         await tx.update(s.addresses).set({ isDefault: false })
           .where(eq(s.addresses.userId, user.id));
         const [updated] = await tx.update(s.addresses).set({ isDefault: true })
           .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
           .returning();
-        return updated;
-      });
-      await audit(user.id, "address.default_changed", "address", id, {});
-      return json({ address: publicAddress(row) });
-    }
-
-    let values: ReturnType<typeof addressInput>;
-    try { values = addressInput(body); }
-    catch (error) { return fail((error as Error).message, 400); }
-    const row = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
-      const makeDefault = body.isDefault === true;
-      if (makeDefault) {
-        await tx.update(s.addresses).set({ isDefault: false })
-          .where(eq(s.addresses.userId, user.id));
+        return { found: true, row: updated };
       }
+
+      // Enforce one default address even when repairing an older account
+      // whose saved addresses were created before the default flow existed.
+      const otherDefault = rows.find((row) => row.id !== id && row.isDefault);
+      const newestOther = rows.find((row) => row.id !== id);
+      let defaultId: string;
+      if (body.isDefault === true) {
+        defaultId = id;
+      } else if (existing.isDefault) {
+        // Do not leave an account without a default when its current default
+        // is unchecked; promote the newest remaining address, or retain it
+        // when it is the user's only address.
+        defaultId = newestOther?.id || id;
+      } else {
+        defaultId = otherDefault?.id || newestOther?.id || id;
+      }
+
+      await tx.update(s.addresses).set({ isDefault: false })
+        .where(eq(s.addresses.userId, user.id));
       const [updated] = await tx.update(s.addresses)
-        .set({ ...values, isDefault: makeDefault })
+        .set({ ...values!, isDefault: defaultId === id })
         .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
         .returning();
-      return updated;
+      if (defaultId !== id) {
+        await tx.update(s.addresses).set({ isDefault: true })
+          .where(and(eq(s.addresses.id, defaultId), eq(s.addresses.userId, user.id)));
+      }
+      return { found: true, row: updated };
     });
-    await audit(user.id, "address.updated", "address", id, { isDefault: row.isDefault });
-    return json({ address: publicAddress(row) });
+
+    if (!result.found || !result.row) return fail("العنوان غير موجود في حسابك", 404);
+    await audit(user.id, body.action === "setDefault" ? "address.default_changed" : "address.updated",
+      "address", id, { isDefault: result.row.isDefault });
+    return json({ address: publicAddress(result.row) });
   }
 
   if (req.method === "DELETE") {
@@ -1025,28 +1048,34 @@ export async function addressesRoute(req: Request): Promise<Response> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       return fail("معرّف العنوان غير صحيح", 400);
     }
+
     const result = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
-      const [existing] = await tx.select().from(s.addresses)
-        .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)))
-        .limit(1);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text)::bigint)`);
+      const rows = await tx.select().from(s.addresses)
+        .where(eq(s.addresses.userId, user.id))
+        .orderBy(desc(s.addresses.createdAt));
+      const existing = rows.find((row) => row.id === id);
       if (!existing) return { deleted: false, promoted: null };
-      await tx.delete(s.addresses).where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)));
+
+      const remaining = rows.filter((row) => row.id !== id);
+      let defaultId = remaining.find((row) => row.isDefault)?.id || null;
+      if (existing.isDefault || !defaultId) defaultId = remaining[0]?.id || null;
+
+      await tx.delete(s.addresses)
+        .where(and(eq(s.addresses.id, id), eq(s.addresses.userId, user.id)));
+      await tx.update(s.addresses).set({ isDefault: false })
+        .where(eq(s.addresses.userId, user.id));
+
       let promoted = null;
-      if (existing.isDefault) {
-        const [next] = await tx.select().from(s.addresses)
-          .where(eq(s.addresses.userId, user.id))
-          .orderBy(desc(s.addresses.createdAt))
-          .limit(1);
-        if (next) {
-          const [updated] = await tx.update(s.addresses).set({ isDefault: true })
-            .where(and(eq(s.addresses.id, next.id), eq(s.addresses.userId, user.id)))
-            .returning();
-          promoted = updated ? publicAddress(updated) : null;
-        }
+      if (defaultId) {
+        const [updated] = await tx.update(s.addresses).set({ isDefault: true })
+          .where(and(eq(s.addresses.id, defaultId), eq(s.addresses.userId, user.id)))
+          .returning();
+        promoted = updated ? publicAddress(updated) : null;
       }
       return { deleted: true, promoted };
     });
+
     if (!result.deleted) return fail("العنوان غير موجود في حسابك", 404);
     await audit(user.id, "address.deleted", "address", id, { promotedDefault: !!result.promoted });
     return json({ ok: true, promotedDefault: result.promoted });
