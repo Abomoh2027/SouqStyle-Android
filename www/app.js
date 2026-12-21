@@ -1030,9 +1030,9 @@
         const phone = String(values.phone || "").trim();
         const password = String(values.password || "");
         const confirmPassword = String(values.confirmPassword || "");
-        const phoneDigits = phone.replace(/\\D/g, "");
+        const phoneDigits = phone.replace(/\D/g, "");
         if (name.length < 2) throw new Error("يرجى إدخال الاسم الكامل بشكل صحيح.");
-        if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("أدخل بريداً إلكترونياً صحيحاً.");
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("أدخل بريداً إلكترونياً صحيحاً.");
         if (phoneDigits.length < 8 || phoneDigits.length > 15) throw new Error("أدخل رقم هاتف صحيحاً مع مفتاح الدولة.");
         if (password.length < 8 || password.length > 128) throw new Error("اجعل كلمة المرور من 8 إلى 128 حرفاً.");
         if (password !== confirmPassword) throw new Error("كلمتا المرور غير متطابقتين. راجعهما قبل إنشاء الحساب.");
