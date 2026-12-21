@@ -30,6 +30,10 @@ assert.match(source, /\/api\/addresses/, "Saved addresses must load from the pro
 assert.match(source, /checkout-saved-address/, "Checkout must allow a saved delivery address");
 assert.match(source, /query\.set\("q", state\.search\.trim\(\)/, "Global search must send the search term to the backend");
 assert.match(apiSource, /url\.searchParams\.get\("q"\)/, "The catalogue API must accept server-side search terms");
+assert.match(source, /query\.set\("subcategory", state\.subcategory\)/, "The client must send subcategory selection to the catalogue API");
+assert.match(apiSource, /url\.searchParams\.get\("subcategory"\)/, "The catalogue API must accept exact subcategory filters");
+assert.match(apiSource, /eq\(s\.products\.categoryId, subcategory\.id\)/, "The catalogue API must filter by the selected category ID");
+assert.match(source, /action === "subcategory"[\s\S]*?await loadProducts\(\)/, "Changing a subcategory must reload the filtered catalogue");
 assert.match(apiSource, /ilike\(s\.products\.nameAr/, "The catalogue API must search product names in the database");
 assert.match(apiSource, /ilike\(s\.products\.descriptionAr/, "The catalogue API must search Arabic product descriptions in the database");
 assert.match(apiSource, /ilike\(s\.products\.nameEn/, "The catalogue API must search English product names in the database");
