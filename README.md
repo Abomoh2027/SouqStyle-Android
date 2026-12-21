@@ -9,7 +9,7 @@
 - معرّف Android: `com.souqstyle.marketplace`
 - ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
 - الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
-- واجهة API النشطة: `anqah-api` الإصدار 54.
+- واجهة API النشطة: `anqah-api` الإصدار 56.
 - الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
 - الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
 
@@ -84,7 +84,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 
 ## English
 
-The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v54 through the custom HTTPS `x-anqah-token` session contract.
+The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v56 through the custom HTTPS `x-anqah-token` session contract.
 
 **Standalone APK — Build 14:**
 https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-14/Souq-Style-Android.apk
@@ -151,7 +151,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - بناء GitHub Actions اكتمل بنجاح، بما في ذلك فحص `node --check www/app.js` وتجميع Android ونشر APK.
 - حجم APK: 4,083,106 بايت.
 - SHA-256: `7ee21871e66567966bfc00e49456d90db0371421905973406f8f9833d4ab8713`.
-- الإصدار الخلفي: `anqah-api` v38، وقائمة ترحيلات Supabase في المستودع تطابق 97 ترحيلاً مطبقاً.
+- الإصدار الخلفي: `anqah-api` v38، وقائمة ترحيلات Supabase في المستودع تطابق 98 ترحيلاً مطبقاً.
 - مساحة التاجر تتضمن محرر مخزون المتغيرات وتقرير فروقات الكتالوج والفروع للقراءة فقط.
 - يظهر تقرير المطابقة 9 فروقات قديمة في أربعة متاجر (زيادة رصيد الفروع عن الكتالوج بمقدار 1–2 وحدة). لم تتم تسويتها تلقائياً؛ يجب التحقق من الرصيد الفعلي واعتماد أي مصالحة لاحقة.
 - ملف APK يحتوي الواجهة محلياً ولا يتضمن رابط Floot أو `server.url` أو مفتاح `service_role`.
@@ -165,3 +165,13 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - تفويض صلاحيات الفريق يتحقق من نشاط العضوية والمتجر والحساب، ويقتصر على موظف نشط وصلاحية قابلة للتفويض؛ لا يسمح بتغيير صلاحيات المالك أو حساب الموظف نفسه.
 - إعادة اعتماد موظف تنظف تفويضات العضوية السابقة قبل إعادتها إلى الحالة النشطة.
 - سجل Supabase الحالي يحتوي على 97 ترحيلاً، وملف `applied-migrations.json` مطابق للسجل الحي بالترتيب.
+
+
+## تحديث أمان الطلبات والمدفوعات والإرجاع — 22 ديسمبر 2026
+
+- واجهة `anqah-api` النشطة هي الإصدار 56.
+- قراءة صور إثباتات الدفع أصبحت مرتبطة بصلاحية `orders.view` الفعلية؛ لا تكفي صفة مدير المنصة وحدها، ويظل مخزن الإثباتات خاصًا.
+- قائمة إثباتات الدفع تعيد اسم المستلم من حقل العنوان الصحيح الذي ينشئه مسار إتمام الشراء.
+- طلب الإرجاع يظل لصاحب الطلب المكتمل التسليم فقط، بينما المراجعة وإثبات الاسترداد يتطلبان `orders.manage` للمتجر نفسه أو منحة منصة صريحة.
+- تحديث حالة الطلب يُمرر هوية منفّذ الجلسة الموثقة إلى مشغلات السجل وإعادة المخزون داخل معاملة واحدة.
+- سجل Supabase الحالي يحتوي على 98 ترحيلاً، وملف `applied-migrations.json` مطابق للسجل الحي بالترتيب.
