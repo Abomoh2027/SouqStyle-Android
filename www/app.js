@@ -255,6 +255,7 @@
     const select = form?.querySelector("#product-subcategory");
     if (!select) return;
     select.innerHTML = productSubcategoryOptions(category);
+    applyTranslations(select);
   }
 
   function categoryName(id) {
