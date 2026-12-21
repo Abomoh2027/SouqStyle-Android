@@ -88,6 +88,31 @@ jobs:
           console.log('Catalog DB connection passed. Products:', data.products.length, 'Stores:', data.stores.length);
           NODE
 
+      - name: Verify new furnishings and household catalog filters
+        shell: bash
+        run: |
+          set -euo pipefail
+          for category in furnishings home; do
+            status="$(curl --silent --show-error --max-time 25 \
+              -o "$RUNNER_TEMP/catalog-$category.json" -w '%{http_code}' \
+              -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+              "$API_BASE/api/products?main=$category")"
+            if [[ "$status" != "200" ]]; then
+              echo "Expected category '$category' to return HTTP 200, got $status"
+              cat "$RUNNER_TEMP/catalog-$category.json"
+              exit 1
+            fi
+            node - "$RUNNER_TEMP/catalog-$category.json" "$category" <<'NODE'
+            const fs = require('node:fs');
+            const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+            if (!Array.isArray(data.products) || !Array.isArray(data.stores)) {
+              console.error('Category response is missing catalog arrays for', process.argv[3]);
+              process.exit(1);
+            }
+            console.log('Category filter passed:', process.argv[3], 'products:', data.products.length);
+            NODE
+          done
+
       - name: Verify signup rejects incomplete account details without creating an account
         shell: bash
         run: |
