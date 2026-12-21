@@ -1,7 +1,7 @@
 // أناقة — public API (Supabase Edge Function). Serves the Android APK and the web app.
 // Routes keep the same request/response shapes as the former Next.js /api/* handlers.
 import { CORS, fail } from "./core.ts";
-import { authRoute, productsRoute, cartRoute, favoritesRoute, reviewsRoute, notificationsRoute } from "./routes_public.ts";
+import { authRoute, productsRoute, cartRoute, favoritesRoute, reviewsRoute, notificationsRoute, addressesRoute } from "./routes_public.ts";
 import { ordersRoute } from "./routes_orders.ts";
 import { adminRoute } from "./routes_admin.ts";
 
@@ -31,6 +31,7 @@ Deno.serve(async (req: Request) => {
       case "/api/orders": return await ordersRoute(req, url);
       case "/api/reviews": return await reviewsRoute(req);
       case "/api/notifications": return await notificationsRoute(req);
+      case "/api/addresses": return await addressesRoute(req);
       case "/api/admin": return await adminRoute(req);
       default: return fail("المسار غير موجود", 404);
     }
