@@ -28,6 +28,7 @@
     admin: null,
     adminReviews: null,
     category: "all",
+    subcategory: "",
     search: "",
     storeSlug: "",
     product: null,
@@ -55,7 +56,7 @@
     "كلمة المرور":"Password", "رقم الهاتف":"Phone number", "الاسم الكامل":"Full name",
     "إتمام الطلب":"Checkout", "إتمام الطلبات":"Place orders", "تأكيد وإرسال الطلب":"Confirm order",
     "منتجات من المتاجر":"Products from stores", "تسوّق حسب الفئة":"Shop by category",
-    "كل المنتجات":"All products", "الملابس":"Clothing", "الأحذية":"Shoes", "الحقائب":"Bags",
+    "كل المنتجات":"All products", "كل التصنيفات":"All subcategories", "الملابس":"Clothing", "الأحذية":"Shoes", "الحقائب":"Bags",
     "الجمال والعطور":"Beauty & perfumes", "الإكسسوارات":"Accessories", "ملابس":"Clothing",
     "المفروشات والأثاث":"Home furnishings", "مفروشات وأثاث":"Home furnishings", "الأدوات المنزلية":"Home essentials", "أدوات منزلية":"Home essentials", "الحقائب والشنط":"Bags & luggage",
     "فساتين وملابس نسائية":"Women's dresses and clothing", "عبايات وملابس تقليدية":"Abayas and traditional clothing", "بلوزات وقمصان نسائية":"Women's tops and shirts", "أطقم وملابس منزلية":"Sets and loungewear",
@@ -424,6 +425,7 @@
     const query = state.search.trim().toLowerCase();
     let result = [...list];
     if (query) result = result.filter((p) => [p.title, p.description, p.brand, p.storeName, p.categoryName].join(" ").toLowerCase().includes(query));
+    if (state.subcategory) result = result.filter((p) => p.categorySlug === state.subcategory);
     if (state.route === "offers") result = result.filter((p) => Number(p.oldPrice || 0) > Number(p.price || 0));
     if (state.route === "favorites") result = result.filter((p) => state.favoriteIds.includes(p.id));
     return result;
@@ -458,10 +460,12 @@
       ["all", "الكل"], ["clothes", "ملابس"], ["shoes", "أحذية"], ["bags", "حقائب وشنط"],
       ["furnishings", "مفروشات وأثاث"], ["home", "أدوات منزلية"], ["cosmetics", "عطور وجمال"], ["accessories", "إكسسوارات"],
     ];
+    const subcategories = PRODUCT_SUBCATEGORIES[state.category] || [];
+    const subcategoryBar = subcategories.length ? `<div class="category-row subcategory-row" aria-label="التصنيفات الفرعية"><button type="button" class="category-chip ${state.subcategory === "" ? "active" : ""}" data-action="subcategory" data-subcategory="">كل التصنيفات</button>${subcategories.map(([slug, label]) => `<button type="button" class="category-chip ${state.subcategory === slug ? "active" : ""}" data-action="subcategory" data-subcategory="${esc(slug)}">${esc(label)}</button>`).join("")}</div>` : "";
     return `<section class="hero"><div class="hero-copy"><span class="eyebrow">SOUQ STYLE · YOUR EVERYDAY STYLE</span><h1>اكتشف أسلوبك،<br>وتسوّق بثقة.</h1><p>وجهتك للملابس والمفروشات والأحذية والحقائب والأدوات المنزلية والإكسسوارات ومنتجات الجمال في سوق واحد.</p><div class="hero-actions"><button class="btn light" data-action="scroll-products">اكتشف المنتجات</button><button class="btn" data-route="stores">تصفّح المتاجر</button></div></div><div class="hero-art"><img src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=750&q=85" alt="تسوق الأزياء"><div class="hero-stamp">اختيارات<br>تليق بك</div></div></section>
       <section class="benefits"><div class="benefit"><i>◇</i><div><b>متاجر ومنتجات متنوعة</b><small>تصفح خيارات مختلفة في مكان واحد</small></div></div><div class="benefit"><i>✓</i><div><b>تجربة شراء منظمة</b><small>متابعة طلبك من الحساب</small></div></div><div class="benefit"><i>♧</i><div><b>توصيل مجاني ابتداءً من 8,000 ر.ي</b><small>وفق شروط المتجر والمنطقة</small></div></div></section>
       <section id="products-section"><div class="section-head"><div><span class="section-kicker">SHOP BY CATEGORY</span><h2>تسوّق حسب الفئة</h2></div></div><div class="category-row">${categories.map(([id,label])=>`<button class="category-chip ${state.category===id?"active":""}" data-action="category" data-category="${id}">${label}</button>`).join("")}</div>
-      <div class="section-head"><div><span class="section-kicker">CURATED FOR YOU</span><h2>${esc(categoryName(state.category))}</h2><p>${products.length} منتج متاح للعرض</p></div><button class="text-link" data-route="offers">شاهد العروض ←</button></div>${renderProductGrid(products)}</section>
+      ${subcategoryBar}<div class="section-head"><div><span class="section-kicker">CURATED FOR YOU</span><h2>${esc(categoryName(state.category))}</h2><p>${products.length} منتج متاح للعرض</p></div><button class="text-link" data-route="offers">شاهد العروض ←</button></div>${renderProductGrid(products)}</section>
       <section><div class="section-head"><div><span class="section-kicker">OUR SELLERS</span><h2>متاجر مميزة</h2></div><button class="text-link" data-route="stores">كل المتاجر ←</button></div>${renderStores(state.stores.slice(0,6))}</section>`;
   }
 
@@ -959,7 +963,12 @@
       }
       else if (action === "category") {
         state.category = target.dataset.category || "all";
+        state.subcategory = "";
         await loadProducts(); render();
+      }
+      else if (action === "subcategory") {
+        state.subcategory = target.dataset.subcategory || "";
+        render();
       }
       else if (action === "product") await showProduct(target.dataset.id);
       else if (action === "quick-add") {
