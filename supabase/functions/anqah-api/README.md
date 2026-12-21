@@ -71,3 +71,5 @@ The branch inventory movement trigger updates an existing row before attempting 
 ## Migration history
 
 - `20261221224720_expand_product_types_for_home_categories_v1` extends the validated `products.product_type` constraint to include `home_furnishings` and `home_essentials`.
+
+- Seller product creation now offers category-specific subcategory options for clothing, footwear, bags and travel bags, furnishings, kitchen/home essentials, beauty, and accessories. The selected subcategory slug is stored on the category record; the API still derives a consistent main category and product type.
