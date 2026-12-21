@@ -30,7 +30,11 @@ assert.match(source, /checkout-saved-address/, "Checkout must allow a saved deli
 assert.match(source, /query\.set\("q", state\.search\.trim\(\)/, "Global search must send the search term to the backend");
 assert.match(apiSource, /url\.searchParams\.get\("q"\)/, "The catalogue API must accept server-side search terms");
 assert.match(apiSource, /ilike\(s\.products\.nameAr/, "The catalogue API must search product names in the database");
-assert.match(apiSource, /ilike\(s\.products\.descriptionAr/, "The catalogue API must search product descriptions in the database");
+assert.match(apiSource, /ilike\(s\.products\.descriptionAr/, "The catalogue API must search Arabic product descriptions in the database");
+assert.match(apiSource, /ilike\(s\.products\.nameEn/, "The catalogue API must search English product names in the database");
+assert.match(apiSource, /ilike\(s\.products\.descriptionEn/, "The catalogue API must search English product descriptions in the database");
+assert.match(apiSource, /nameEn:\s*p\.nameEn/, "The API must pass English product names to client-side matching");
+assert.match(source, /p\.nameEn/, "The client must retain English product matches");
 assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared on session changes");
 
 const categoryInsert = apiSource.match(/db\.insert\(s\.categories\)\.values\(\{([\s\S]*?)\}\)/);
