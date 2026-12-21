@@ -56,7 +56,7 @@
     "منتجات من المتاجر":"Products from stores", "تسوّق حسب الفئة":"Shop by category",
     "كل المنتجات":"All products", "الملابس":"Clothing", "الأحذية":"Shoes", "الحقائب":"Bags",
     "الجمال والعطور":"Beauty & perfumes", "الإكسسوارات":"Accessories", "ملابس":"Clothing",
-    "المفروشات والأثاث":"Home furnishings", "الأدوات المنزلية":"Home essentials", "الحقائب والشنط":"Bags & luggage",
+    "المفروشات والأثاث":"Home furnishings", "مفروشات وأثاث":"Home furnishings", "الأدوات المنزلية":"Home essentials", "أدوات منزلية":"Home essentials", "الحقائب والشنط":"Bags & luggage",
     "أحذية":"Shoes", "حقائب":"Bags", "عطور وجمال":"Beauty & perfumes", "إكسسوارات":"Accessories",
     "إضافة منتج جديد":"Add a product", "طلبات المتجر":"Store orders", "طلباتي":"My orders",
     "طلبات الحسابات والمتاجر":"Account and store requests", "المتاجر":"Stores", "عمولات المنصة":"Platform fees",
@@ -411,7 +411,7 @@
     const pending = state.user.accountStatus === "pending";
     return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابي</h1></div><section class="panel"><div class="profile-card"><div class="profile-avatar">${esc((state.user.name||"م").slice(0,1))}</div><div class="profile-details"><h2>${esc(state.user.name)}</h2><p>${esc(state.user.email)} · ${esc(roleLabel())}</p><p>${esc(state.user.phone||"")}</p></div><button class="btn outline small" style="margin-inline-start:auto" data-action="logout">تسجيل الخروج</button></div>${pending?`<div class="notice">حسابك أو طلب متجرك بانتظار مراجعة الإدارة. ستصلك رسالة عند تحديث الحالة.</div>`:""}</section>
       <div class="stats-grid"><div class="stat-card"><small>نوع الحساب</small><strong style="font-size:16px">${esc(roleLabel())}</strong></div><div class="stat-card"><small>المتجر المرتبط</small><strong style="font-size:14px">${esc(state.user.storeName||"—")}</strong></div></div>
-      <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
+      <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
       ${state.user.role==="customer"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. يبدأ احتساب فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر من الإدارة.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
 
