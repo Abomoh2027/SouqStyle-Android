@@ -121,7 +121,7 @@ export const categories = pgTable("categories", {
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  name: text("name"),
+  name: text("name").notNull(),
   description: text("description"),
   depth: smallint("depth"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
