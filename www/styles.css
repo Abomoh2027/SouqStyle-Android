@@ -49,3 +49,12 @@
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(139,41,68,.35);outline-offset:2px}
 .password-toggle:focus-visible{outline-offset:3px}
 .auth-submit:disabled{opacity:.7;transform:none}
+
+/* Private delivery address book */
+.address-card{padding:13px 14px;margin:9px 0;border:1px solid var(--line);border-radius:13px;background:#fff}
+.address-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.address-card-heading strong{font-size:12px}
+.address-card p{margin:6px 0;font-size:11px;line-height:1.75;color:var(--muted);overflow-wrap:anywhere}
+.inline-check{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink);font-weight:600}
+.inline-check input{width:18px;height:18px;accent-color:var(--accent)}
+@media(max-width:480px){.address-card{padding:11px}.address-card .request-actions{gap:6px}.address-card .request-actions .btn{flex:1;padding:8px 7px}}
