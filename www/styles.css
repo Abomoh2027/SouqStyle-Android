@@ -58,3 +58,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .inline-check{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink);font-weight:600}
 .inline-check input{width:18px;height:18px;accent-color:var(--accent)}
 @media(max-width:480px){.address-card{padding:11px}.address-card .request-actions{gap:6px}.address-card .request-actions .btn{flex:1;padding:8px 7px}}
+
+
+/* Customer catalogue sorting */
+.catalog-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.catalog-sort-control{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px;font-weight:600}
+.catalog-sort-control select{min-width:145px;max-width:210px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:11px}
+.catalog-sort-control select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+@media(max-width:600px){.catalog-toolbar{width:100%;justify-content:space-between}.catalog-sort-control{flex:1;min-width:0}.catalog-sort-control select{flex:1;min-width:0;max-width:none}}
