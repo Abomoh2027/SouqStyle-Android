@@ -1,6 +1,6 @@
 # Souq Style — Supabase Edge API
 
-Active deployed version: **45 (ACTIVE)** as of 2026-12-21.
+Active deployed version: **46 (ACTIVE)** as of 2026-12-21.
 
 ## Database connection
 
@@ -37,3 +37,17 @@ Active deployed version: **45 (ACTIVE)** as of 2026-12-21.
 ## Database fix — migration 84
 
 The branch inventory movement trigger updates an existing row before attempting to insert a new one. This avoids a CHECK constraint failure when negative proposed INSERT rows are validated before ON CONFLICT processing. A rollback-only test passed for paired increase/decrease on both variant and general product stock; overdraw attempts were rejected.
+
+## Customer account onboarding
+
+- The sign-in dialog remains open while the user taps or edits the email/password fields. It closes only through its close button, Escape, or a direct tap on the backdrop outside the dialog.
+- Authentication errors are shown inside the existing form; entered values remain intact so the user can correct the data without restarting.
+- New accounts require a full name, a valid email address, an international phone number with country code (8–15 digits), and an 8–128 character password. The client also confirms that both password fields match.
+- Password confirmation is checked by the client and is never stored. Server-side signup validation is authoritative.
+- Existing accounts are not forced to change their saved passwords during sign-in.
+
+## Expanded shopping taxonomy
+
+- Public home categories include clothing, shoes, bags, home furnishings/furniture, home essentials/kitchen, beauty and personal care, and accessories.
+- The backend maps recognized home-furnishing and household category slugs into the same top-level filters used by the storefront. No new tables are required.
+- The APK pipeline runs a small authentication/catalog UI contract check to prevent accidental regression of the dialog dismissal fix and category list.
