@@ -9,7 +9,7 @@
 - معرّف Android: `com.souqstyle.marketplace`
 - ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
 - الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
-- واجهة API النشطة: `anqah-api` الإصدار 56.
+- واجهة API النشطة: `anqah-api` الإصدار 57.
 - الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
 - الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
 
@@ -75,7 +75,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 ## Source of truth
 
 - واجهة Android المحلية: مجلد `www/` في هذا المستودع.
-- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 54.
+- API الخلفية: `supabase/functions/anqah-api/`؛ هذه الملفات متزامنة مع الإصدار المنشور 57.
 - قاعدة البيانات: مشروع Supabase الحالي `cceszlvajepbwfqfzphj`.
 - مجلد `floot-source-snapshot/` نسخة أرشيفية لبعض ملفات Floot السابقة، وليس مصدر الواجهة الذي يبنيه APK الحالي.
 - سجل `supabase/migrations/applied-migrations.json` قائمة بالإصدارات وأسماء الترحيلات المطبقة فقط، وليس نسخة SQL كاملة أو نسخة احتياطية قابلة للاستعادة.
@@ -84,7 +84,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 
 ## English
 
-The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v56 through the custom HTTPS `x-anqah-token` session contract.
+The Android client now bundles its local UI under `www/` and does not load the Floot website. It uses the existing Supabase project `cceszlvajepbwfqfzphj` and Edge Function `anqah-api` v57 through the custom HTTPS `x-anqah-token` session contract.
 
 **Standalone APK — Build 14:**
 https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-14/Souq-Style-Android.apk
@@ -160,7 +160,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 
 ## تحديث أمان الإدارة — 22 ديسمبر 2026
 
-- واجهة `anqah-api` النشطة هي الإصدار 54.
+- واجهة `anqah-api` النشطة هي الإصدار 57.
 - تمديد فترة التجربة يتطلب صلاحية اعتماد التجار والمتاجر، ولا يقبل إلا مساحة من نوع متجر.
 - تفويض صلاحيات الفريق يتحقق من نشاط العضوية والمتجر والحساب، ويقتصر على موظف نشط وصلاحية قابلة للتفويض؛ لا يسمح بتغيير صلاحيات المالك أو حساب الموظف نفسه.
 - إعادة اعتماد موظف تنظف تفويضات العضوية السابقة قبل إعادتها إلى الحالة النشطة.
@@ -184,3 +184,12 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - صور إثبات الدفع تبقى في مخزن خاص، وتُعرض للموظفين المخولين بروابط مؤقتة مدتها 15 دقيقة.
 - تستخدم المسارات رمز جلسة التطبيق الحالي، وتعيد ربط الهوية بـ `auth.uid()` داخل معاملة خادمية قصيرة؛ لا يُرسل مفتاح الخدمة إلى Android.
 - تم إضافة `supabase/tests/payments_returns_routes_security_static_test.ts` لاختبارات الحراسة الثابتة لمسارات الدفع والإرجاع.
+
+
+## بناء Android دون Android Studio — الإصدار 1.3.2
+
+- تتم عملية البناء على خوادم GitHub Actions عند تحديث ملفات العميل أو رقم إصدار الحزمة؛ لا يحتاج المطور إلى Android Studio أو Android SDK محليًا.
+- ينتج البناء ملف `Souq-Style-Android.apk)، ويرفع نسخة مؤقتة كـ Workflow Artifact، وينشر نسخة قابلة للتنزيل في GitHub Releases.
+- يحاول سير العمل استعادة مفتاح توقيع Debug من GitHub Actions cache للمحافظة على توقيع ثابت بين عمليات البناء. لا يُعد هذا توقيع متجر Google Play.
+- قد يتطلب أول تحديث فوق Build 14 إزالة النسخة القديمة مرة واحدة، لأن Build 14 استخدم مفتاح Debug مؤقتًا مختلفًا. بيانات الحسابات والمنتجات والطلبات محفوظة على Supabase، لكن إزالة التطبيق تمسح بيانات الجلسة والسلة المحلية.
+- لم تُضف أي خدمة بناء مدفوعة أو اشتراك خارجي.
