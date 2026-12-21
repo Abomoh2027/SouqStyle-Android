@@ -105,6 +105,30 @@ jobs:
             node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!Array.isArray(data.products)||!Array.isArray(data.stores)){console.error("Invalid category response:",process.argv[2]);process.exit(1)} console.log("Category filter passed:",process.argv[2],"products:",data.products.length)' "$RUNNER_TEMP/catalog-$category.json" "$category"
           done
 
+      - name: Verify server-side exact subcategory filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 25 \
+            -o "$RUNNER_TEMP/catalog-subcategory.json" -w '%{http_code}' \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$API_BASE/api/products?main=furnishings&subcategory=bed-linen")"
+          if [[ "$status" != "200" ]]; then
+            echo "Expected exact subcategory filter to return HTTP 200, got $status"
+            cat "$RUNNER_TEMP/catalog-subcategory.json"
+            exit 1
+          fi
+          node - "$RUNNER_TEMP/catalog-subcategory.json" <<'NODE'
+          const fs = require('node:fs');
+          const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!Array.isArray(data.products) || !Array.isArray(data.stores) ||
+              data.products.some(product => product.categorySlug !== 'bed-linen')) {
+            console.error('Subcategory filter returned products outside the requested category.');
+            process.exit(1);
+          }
+          console.log('Exact subcategory filtering passed. Products:', data.products.length);
+          NODE
+
       - name: Verify server-side catalogue search
         shell: bash
         run: |
