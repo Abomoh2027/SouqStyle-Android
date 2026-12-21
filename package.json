@@ -1,8 +1,8 @@
 {
   "name": "souq-style-android",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "private": true,
-  "description": "Standalone local Capacitor Android storefront connected directly to the existing Supabase Edge Function",
+  "description": "Standalone local Capacitor Android storefront; cloud-built by GitHub Actions and connected to the existing Supabase Edge Function",
   "scripts": {
     "android:add": "cap add android",
     "android:sync": "cap sync android"
