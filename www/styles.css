@@ -44,3 +44,8 @@
 .modal-backdrop{overscroll-behavior:contain}
 .modal{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media(max-width:480px){.modal-backdrop{align-items:flex-start;padding:12px 10px}.modal{width:100%;max-height:calc(100dvh - 24px);padding:19px 14px}.password-toggle{min-width:58px}}
+
+/* Visible keyboard focus for accessible navigation and form completion */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(139,41,68,.35);outline-offset:2px}
+.password-toggle:focus-visible{outline-offset:3px}
+.auth-submit:disabled{opacity:.7;transform:none}
