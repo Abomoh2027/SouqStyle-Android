@@ -425,7 +425,7 @@
   function filteredProducts(list = state.products) {
     const query = state.search.trim().toLowerCase();
     let result = [...list];
-    if (query) result = result.filter((p) => [p.title, p.description, p.brand, p.storeName, p.categoryName].join(" ").toLowerCase().includes(query));
+    if (query) result = result.filter((p) => [p.title, p.description, p.nameEn, p.descriptionEn, p.brand, p.storeName, p.categoryName].join(" ").toLowerCase().includes(query));
     if (state.subcategory) result = result.filter((p) => p.categorySlug === state.subcategory);
     if (state.route === "offers") result = result.filter((p) => Number(p.oldPrice || 0) > Number(p.price || 0));
     if (state.route === "favorites") result = result.filter((p) => state.favoriteIds.includes(p.id));
