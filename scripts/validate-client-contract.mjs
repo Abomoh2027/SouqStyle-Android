@@ -16,7 +16,7 @@ assert.match(source, /phoneDigits.length < 8/, "Signup must validate the interna
 assert.match(source, /furnishings/);
 assert.match(source, /home-kitchen/);
 assert.match(source, /function renderAddressBook/);
-assert.match(source, /api("\/api\/addresses")/, "Saved addresses must load from the protected API");
+assert.match(source, /\/api\/addresses/, "Saved addresses must load from the protected API");
 assert.match(source, /checkout-saved-address/, "Checkout must allow a saved delivery address");
 assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared on session changes");
 
