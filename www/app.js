@@ -66,6 +66,7 @@
     "أدوات ومستلزمات المطبخ":"Kitchen essentials", "أدوات الطبخ والتحضير":"Cooking and prep tools", "أواني وأدوات مطبخ":"Cookware and kitchenware", "أدوات تقديم وسفرة":"Tableware", "ديكورات منزلية":"Home decor", "مستلزمات منزلية عامة":"Household essentials", "أدوات تنظيف":"Cleaning tools", "تخزين وتنظيم المنزل":"Home storage and organization",
     "مستلزمات الجمال والعناية":"Beauty and personal care", "مكياج ومستحضرات تجميل":"Makeup", "العناية بالبشرة":"Skincare", "العناية بالشعر":"Haircare", "إكسسوارات عامة":"Accessories", "مجوهرات وحلي":"Jewelry",
     "أحذية":"Shoes", "حقائب":"Bags", "عطور وجمال":"Beauty & perfumes", "إكسسوارات":"Accessories",
+    "التصنيف":"Category", "التصنيف الفرعي":"Subcategory", "ساعات":"Watches", "عطور":"Perfumes",
     "إضافة منتج جديد":"Add a product", "طلبات المتجر":"Store orders", "طلباتي":"My orders",
     "طلبات الحسابات والمتاجر":"Account and store requests", "المتاجر":"Stores", "عمولات المنصة":"Platform fees",
     "منح صلاحيات مديري المنصة":"Manage platform administrator permissions", "التجربة":"Trial",
