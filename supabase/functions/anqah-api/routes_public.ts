@@ -333,7 +333,13 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
     if (b.productType && !productType) return fail("نوع المنتج غير مدعوم. اختر نوعاً من التصنيفات المتاحة.");
     let [cat] = await db.select().from(s.categories).where(eq(s.categories.slug, catSlug)).limit(1);
     if (!cat) {
-      [cat] = await db.insert(s.categories).values({ slug: catSlug, nameAr: String(b.categoryName || main).slice(0, 60), isActive: true }).returning();
+      const categoryName = String(b.categoryName || main).slice(0, 60);
+      [cat] = await db.insert(s.categories).values({
+        slug: catSlug,
+        name: categoryName,
+        nameAr: categoryName,
+        isActive: true,
+      }).returning();
     }
 
     const rawVariants = Array.isArray(b.variants) ? b.variants : [];
