@@ -2,6 +2,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 
 const source = fs.readFileSync("www/app.js", "utf8");
+const apiSource = fs.readFileSync("supabase/functions/anqah-api/routes_public.ts", "utf8");
 
 assert.match(source, /data-modal-backdrop/);
 assert.match(source, /backdrop && origin === backdrop/, "Only a direct backdrop tap may close a dialog");
@@ -20,4 +21,13 @@ assert.match(source, /\/api\/addresses/, "Saved addresses must load from the pro
 assert.match(source, /checkout-saved-address/, "Checkout must allow a saved delivery address");
 assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared on session changes");
 
-console.log("Authentication dialog and expanded catalog contract checks passed.");
+assert.match(apiSource, /home_furnishings/);
+assert.match(apiSource, /home_essentials/);
+assert.equal((apiSource.match(/pg_advisory_xact_lock\\(hashtext\\(\\$\\{user\\.id\\}::text\\)::bigint\\)/g) || []).length, 3,
+  "Every address-book write must serialize per user");
+assert.match(apiSource, /defaultId = otherDefault\\?\\.id \\|\\| newestOther\\?\\.id \\|\\| id/,
+  "Editing non-default addresses must preserve or restore one default");
+assert.match(apiSource, /if \\(existing\\.isDefault \\|\\| !defaultId\\) defaultId = remaining\\[0\\]\\?\\.id \\|\\| null/,
+  "Deleting an address must preserve or promote a default when addresses remain");
+
+console.log("Authentication, catalog, and address-book contract checks passed.");
