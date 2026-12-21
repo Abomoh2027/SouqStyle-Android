@@ -56,6 +56,7 @@
     "منتجات من المتاجر":"Products from stores", "تسوّق حسب الفئة":"Shop by category",
     "كل المنتجات":"All products", "الملابس":"Clothing", "الأحذية":"Shoes", "الحقائب":"Bags",
     "الجمال والعطور":"Beauty & perfumes", "الإكسسوارات":"Accessories", "ملابس":"Clothing",
+    "المفروشات والأثاث":"Home furnishings", "الأدوات المنزلية":"Home essentials", "الحقائب والشنط":"Bags & luggage",
     "أحذية":"Shoes", "حقائب":"Bags", "عطور وجمال":"Beauty & perfumes", "إكسسوارات":"Accessories",
     "إضافة منتج جديد":"Add a product", "طلبات المتجر":"Store orders", "طلباتي":"My orders",
     "طلبات الحسابات والمتاجر":"Account and store requests", "المتاجر":"Stores", "عمولات المنصة":"Platform fees",
@@ -175,7 +176,7 @@
   function canOpenAdmin() { return hasPlatformRole() || !!state.user?.permissions?.some((code) => code.startsWith("platform.")); }
   function canModerateProductReviews() { return isDeveloper() || !!state.user?.permissions?.includes("products.moderate"); }
   function categoryName(id) {
-    const names = { all: "كل المنتجات", clothes: "الملابس", shoes: "الأحذية", bags: "الحقائب", cosmetics: "الجمال والعطور", accessories: "الإكسسوارات" };
+    const names = { all: "كل المنتجات", clothes: "الملابس", shoes: "الأحذية", bags: "الحقائب والشنط", furnishings: "المفروشات والأثاث", home: "الأدوات المنزلية", cosmetics: "الجمال والعطور", accessories: "الإكسسوارات" };
     return names[id] || "المنتجات";
   }
 
@@ -183,7 +184,7 @@
     document.documentElement.lang = state.language;
     document.documentElement.dir = state.language === "ar" ? "rtl" : "ltr";
     document.getElementById("profile-label").textContent = state.user ? (state.user.name || (state.language === "ar" ? "حسابي" : "My account")) : (state.language === "ar" ? "دخول / حساب" : "Sign in / account");
-    document.getElementById("global-search").placeholder = state.language === "ar" ? "ابحث عن ملابس، أحذية، حقائب..." : "Search clothes, shoes, bags...";
+    document.getElementById("global-search").placeholder = state.language === "ar" ? "ابحث عن ملابس، مفروشات، أحذية، أدوات منزلية، جمال..." : "Search fashion, home, shoes, bags, beauty...";
     document.querySelectorAll(".auth-nav").forEach((item) => item.style.display = state.user ? "" : "none");
     document.querySelectorAll(".seller-nav").forEach((item) => item.style.display = canOpenSeller() ? "" : "none");
     document.querySelectorAll(".admin-nav").forEach((item) => item.style.display = canOpenAdmin() ? "" : "none");
@@ -369,9 +370,10 @@
   function renderHome() {
     const products = filteredProducts();
     const categories = [
-      ["all", "الكل"], ["clothes", "ملابس"], ["shoes", "أحذية"], ["bags", "حقائب"], ["cosmetics", "عطور وجمال"], ["accessories", "إكسسوارات"],
+      ["all", "الكل"], ["clothes", "ملابس"], ["shoes", "أحذية"], ["bags", "حقائب وشنط"],
+      ["furnishings", "مفروشات وأثاث"], ["home", "أدوات منزلية"], ["cosmetics", "عطور وجمال"], ["accessories", "إكسسوارات"],
     ];
-    return `<section class="hero"><div class="hero-copy"><span class="eyebrow">SOUQ STYLE · YOUR EVERYDAY STYLE</span><h1>اكتشف أسلوبك،<br>وتسوّق بثقة.</h1><p>وجهتك للملابس والأحذية والحقائب والإكسسوارات ومنتجات الجمال من متاجر متنوعة في سوق واحد.</p><div class="hero-actions"><button class="btn light" data-action="scroll-products">اكتشف المنتجات</button><button class="btn" data-route="stores">تصفّح المتاجر</button></div></div><div class="hero-art"><img src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=750&q=85" alt="تسوق الأزياء"><div class="hero-stamp">اختيارات<br>تليق بك</div></div></section>
+    return `<section class="hero"><div class="hero-copy"><span class="eyebrow">SOUQ STYLE · YOUR EVERYDAY STYLE</span><h1>اكتشف أسلوبك،<br>وتسوّق بثقة.</h1><p>وجهتك للملابس والمفروشات والأحذية والحقائب والأدوات المنزلية والإكسسوارات ومنتجات الجمال في سوق واحد.</p><div class="hero-actions"><button class="btn light" data-action="scroll-products">اكتشف المنتجات</button><button class="btn" data-route="stores">تصفّح المتاجر</button></div></div><div class="hero-art"><img src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=750&q=85" alt="تسوق الأزياء"><div class="hero-stamp">اختيارات<br>تليق بك</div></div></section>
       <section class="benefits"><div class="benefit"><i>◇</i><div><b>متاجر ومنتجات متنوعة</b><small>تصفح خيارات مختلفة في مكان واحد</small></div></div><div class="benefit"><i>✓</i><div><b>تجربة شراء منظمة</b><small>متابعة طلبك من الحساب</small></div></div><div class="benefit"><i>♧</i><div><b>توصيل مجاني ابتداءً من 8,000 ر.ي</b><small>وفق شروط المتجر والمنطقة</small></div></div></section>
       <section id="products-section"><div class="section-head"><div><span class="section-kicker">SHOP BY CATEGORY</span><h2>تسوّق حسب الفئة</h2></div></div><div class="category-row">${categories.map(([id,label])=>`<button class="category-chip ${state.category===id?"active":""}" data-action="category" data-category="${id}">${label}</button>`).join("")}</div>
       <div class="section-head"><div><span class="section-kicker">CURATED FOR YOU</span><h2>${esc(categoryName(state.category))}</h2><p>${products.length} منتج متاح للعرض</p></div><button class="text-link" data-route="offers">شاهد العروض ←</button></div>${renderProductGrid(products)}</section>
@@ -455,7 +457,7 @@
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
-      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select name="category"><option value="clothes">ملابس</option><option value="shoes">أحذية</option><option value="bags">حقائب</option><option value="cosmetics">جمال وعطور</option><option value="accessories">إكسسوارات</option></select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
+      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
       ${discrepancyPanel}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE ORDERS</span><h2>طلبات المتجر</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${renderOrders(state.sellerOrders,true)}</section>`;
@@ -542,7 +544,7 @@
   }
 
   function modal(title, body) {
-    modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><button class="modal-close" data-action="close-modal" aria-label="إغلاق">×</button><h2>${esc(title)}</h2>${body}</section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop" data-modal-backdrop><section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1"><button type="button" class="modal-close" data-action="close-modal" aria-label="إغلاق">×</button><h2>${esc(title)}</h2>${body}</section></div>`;
     applyTranslations(modalRoot);
   }
 
@@ -737,7 +739,11 @@
   }
 
   document.addEventListener("click", async (event) => {
-    const target = event.target.closest("[data-action], [data-route]");
+    const origin = event.target instanceof Element ? event.target : null;
+    if (!origin) return;
+    const backdrop = origin.closest("[data-modal-backdrop]");
+    if (backdrop && origin === backdrop) { modalRoot.innerHTML = ""; return; }
+    const target = origin.closest("[data-action], [data-route]");
     if (!target) return;
     const route = target.dataset.route;
     if (route) {
@@ -992,7 +998,7 @@
       }
       else if (form.id === "product-form") {
         const category = values.category || "clothes";
-        const categorySlug = { clothes:"women-dresses", shoes:"shoes", bags:"handbags", cosmetics:"health-beauty", accessories:"accessories" }[category];
+        const categorySlug = { clothes:"women-dresses", shoes:"shoes", bags:"handbags", furnishings:"home-furnishings", home:"home-kitchen", cosmetics:"health-beauty", accessories:"accessories" }[category];
         const variantLines = String(values.variantsText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         const variants = variantLines.map((line, index) => {
           const parts = line.split("|").map(part => part.trim());
