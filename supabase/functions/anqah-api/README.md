@@ -1,6 +1,6 @@
 # Souq Style — Supabase Edge API
 
-Active deployed version: **52 (ACTIVE)** as of 2026-12-22.
+Active deployed version: **53 (ACTIVE)** as of 2026-12-22.
 
 ## Database connection
 
