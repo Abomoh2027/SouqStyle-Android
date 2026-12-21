@@ -49,6 +49,8 @@ jobs:
 
       - name: Validate standalone client JavaScript
         run: node --check www/app.js
+      - name: Guard authentication dialog and catalog behavior
+        run: node scripts/validate-client-contract.mjs
 
       - name: Generate Android project
         run: npx cap add android
