@@ -345,10 +345,17 @@ async function ordersPatch(user: any, req: Request): Promise<Response> {
   }
 
   // Compare-and-set prevents two staff members from overwriting a concurrent state change.
-  const [row] = await db.update(s.orders)
-    .set({ status: b.status, updatedAt: new Date() })
-    .where(and(eq(s.orders.id, b.id), eq(s.orders.status, existing.status)))
-    .returning();
+  const [row] = await db.transaction(async (tx) => {
+    // The Edge connection uses the service role. Set the verified app-session identity
+    // locally for this transaction so order/restock triggers attribute events correctly.
+    await tx.execute(sql`
+      select set_config('request.jwt.claim.sub', ${user.id}::text, true)
+    `);
+    return await tx.update(s.orders)
+      .set({ status: b.status, updatedAt: new Date() })
+      .where(and(eq(s.orders.id, b.id), eq(s.orders.status, existing.status)))
+      .returning();
+  });
   if (!row) return fail("تم تحديث الطلب من مستخدم آخر. حدّث الصفحة وحاول مجدداً.", 409);
 
   await audit(user.id, "order.status_changed", "order", b.id, {
