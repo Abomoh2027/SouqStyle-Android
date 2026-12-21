@@ -549,13 +549,25 @@
   }
 
   function showLogin() {
-    modal("تسجيل الدخول", `<form id="login-form" class="form-grid"><div class="field full"><label>البريد الإلكتروني</label><input name="email" type="email" autocomplete="username" required></div><div class="field full"><label>كلمة المرور</label><input name="password" type="password" autocomplete="current-password" required></div><div class="field full"><button class="btn" type="submit">دخول</button></div></form><p class="muted">ليس لديك حساب؟ <button class="text-link" data-action="signup">أنشئ حساباً جديداً</button></p>`);
+    modal("تسجيل الدخول", `<form id="login-form" class="form-grid">
+      <div class="auth-feedback" data-form-feedback role="alert" hidden></div>
+      <div class="field full"><label for="login-email">البريد الإلكتروني</label><input id="login-email" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></div>
+      <div class="field full"><label for="login-password">كلمة المرور</label><div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="login-password">إظهار</button></div></div>
+      <div class="field full"><button class="btn auth-submit" type="submit">دخول</button></div>
+    </form><p class="muted auth-switch">ليس لديك حساب؟ <button type="button" class="text-link" data-action="signup">أنشئ حساباً جديداً</button></p>`);
   }
 
   function showSignup() {
-    modal("إنشاء حساب جديد", `<form id="signup-form" class="form-grid"><div class="field full"><label>الاسم الكامل</label><input name="name" required maxlength="120"></div><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>رقم الهاتف</label><input name="phone" type="tel" autocomplete="tel"></div><div class="field full"><label>كلمة المرور (6 أحرف على الأقل)</label><input name="password" type="password" minlength="6" autocomplete="new-password" required></div><div class="field full"><button class="btn" type="submit">إنشاء الحساب</button></div></form><p class="muted">بإنشاء الحساب توافق على استخدام خدمات التطبيق لإدارة الحساب والطلبات.</p>`);
+    modal("إنشاء حساب جديد", `<form id="signup-form" class="form-grid">
+      <div class="auth-feedback" data-form-feedback role="alert" hidden></div>
+      <div class="field full"><label for="signup-name">الاسم الكامل</label><input id="signup-name" name="name" required minlength="2" maxlength="120" autocomplete="name"></div>
+      <div class="field full"><label for="signup-email">البريد الإلكتروني</label><input id="signup-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required></div>
+      <div class="field full"><label for="signup-phone">رقم الهاتف مع مفتاح الدولة</label><input id="signup-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+967 7XXXXXXXX" minlength="8" maxlength="24" required><small class="muted">اكتب الرقم مع مفتاح الدولة؛ يدعم أرقام اليمن ودول الخليج.</small></div>
+      <div class="field full"><label for="signup-password">كلمة المرور (8 أحرف على الأقل)</label><div class="password-field"><input id="signup-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="signup-password">إظهار</button></div></div>
+      <div class="field full"><label for="signup-confirm-password">تأكيد كلمة المرور</label><div class="password-field"><input id="signup-confirm-password" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="signup-confirm-password">إظهار</button></div></div>
+      <div class="field full"><button class="btn auth-submit" type="submit">إنشاء الحساب</button></div>
+    </form><p class="muted auth-switch">لديك حساب بالفعل؟ <button type="button" class="text-link" data-action="login">تسجيل الدخول</button></p><p class="auth-note">بعد إنشاء الحساب يمكنك متابعة مشترياتك وإدارة بياناتك من صفحة «حسابي».</p>`);
   }
-
 
   async function reviewBlobToDataUrl(blob) {
     return await new Promise((resolve, reject) => {
@@ -757,6 +769,15 @@
     const action = target.dataset.action;
     try {
       if (action === "close-modal") modalRoot.innerHTML = "";
+      else if (action === "toggle-password") {
+        const input = document.getElementById(target.dataset.target || "");
+        if (input instanceof HTMLInputElement) {
+          input.type = input.type === "password" ? "text" : "password";
+          target.textContent = input.type === "password" ? "إظهار" : "إخفاء";
+        }
+      }
+      else if (action === "login") showLogin();
+      else if (action === "signup") showSignup();
       else if (action === "preview-review-image") {
         const url = target.dataset.url || "";
         if (url) modal("معاينة صورة التقييم", '<div class="review-image-full"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم"></div><button class="btn" type="button" data-action="close-modal">إغلاق</button>');
@@ -781,8 +802,6 @@
           renderReviewImagePreviews(input);
         }
       }
-      else if (action === "login") showLogin();
-      else if (action === "signup") showSignup();
       else if (action === "review-login") showLogin();
       else if (action === "report-review") {
         if (!state.user) { showLogin(); return; }
@@ -900,6 +919,18 @@
     } catch (error) { renderStatusError(error); }
   });
 
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && modalRoot.querySelector("[data-modal-backdrop]")) modalRoot.innerHTML = "";
+  });
+
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+    const form = field.closest("#login-form, #signup-form");
+    const feedback = form?.querySelector("[data-form-feedback]");
+    if (feedback && !feedback.hidden) { feedback.hidden = true; feedback.textContent = ""; }
+  });
+
   document.addEventListener("change", async (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
@@ -981,12 +1012,38 @@
         render();
       }
       else if (form.id === "login-form") {
-        const data = await api("/api/auth", { method: "POST", body: { action: "login", email: values.email, password: values.password } });
-        setAuth(data); modalRoot.innerHTML = ""; await mergeGuestCart(); await loadPrivateData(); toast(`مرحباً ${data.user?.name || "بك"}`); await openRoute("home");
+        const email = String(values.email || "").trim();
+        const password = String(values.password || "");
+        if (!email || !password) throw new Error("أدخل البريد الإلكتروني وكلمة المرور للمتابعة.");
+        const data = await api("/api/auth", { method: "POST", body: { action: "login", email, password } });
+        if (!data.user || !data.token) throw new Error("لم تكتمل جلسة الدخول. أعد المحاولة.");
+        setAuth(data);
+        modalRoot.innerHTML = "";
+        await mergeGuestCart();
+        await loadPrivateData();
+        toast(`مرحباً ${data.user?.name || "بك"}`);
+        await openRoute("home");
       }
       else if (form.id === "signup-form") {
-        const data = await api("/api/auth", { method: "POST", body: { action: "signup", name: values.name, email: values.email, password: values.password, phone: values.phone || "", role: "customer" } });
-        setAuth(data); modalRoot.innerHTML = ""; await mergeGuestCart(); await loadPrivateData(); toast("تم إنشاء الحساب بنجاح."); await openRoute("account");
+        const name = String(values.name || "").trim();
+        const email = String(values.email || "").trim();
+        const phone = String(values.phone || "").trim();
+        const password = String(values.password || "");
+        const confirmPassword = String(values.confirmPassword || "");
+        const phoneDigits = phone.replace(/\\D/g, "");
+        if (name.length < 2) throw new Error("يرجى إدخال الاسم الكامل بشكل صحيح.");
+        if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("أدخل بريداً إلكترونياً صحيحاً.");
+        if (phoneDigits.length < 8 || phoneDigits.length > 15) throw new Error("أدخل رقم هاتف صحيحاً مع مفتاح الدولة.");
+        if (password.length < 8 || password.length > 128) throw new Error("اجعل كلمة المرور من 8 إلى 128 حرفاً.");
+        if (password !== confirmPassword) throw new Error("كلمتا المرور غير متطابقتين. راجعهما قبل إنشاء الحساب.");
+        const data = await api("/api/auth", { method: "POST", body: { action: "signup", name, email, password, phone, role: "customer" } });
+        if (!data.user || !data.token) throw new Error("لم يكتمل إنشاء الحساب والجلسة. أعد المحاولة.");
+        setAuth(data);
+        modalRoot.innerHTML = "";
+        await mergeGuestCart();
+        await loadPrivateData();
+        toast("تم إنشاء الحساب بنجاح.");
+        await openRoute("account");
       }
       else if (form.id === "request-store-form") {
         await api("/api/admin", { method: "POST", body: { action: "requestMerchant", storeName: values.storeName, city: values.city } });
@@ -1029,8 +1086,19 @@
         await api("/api/admin", { method: "POST", body: { action: "grantPlatformPermission", userId: values.userId, permissionCode: values.permissionCode, allowed: values.allowed === "true" } });
         state.admin = await api("/api/admin"); toast("تم تحديث صلاحية مدير المنصة."); render();
       }
-    } catch (error) { renderStatusError(error); }
-    finally { if (submit) { submit.disabled = false; submit.textContent = submit.dataset.original || "إرسال"; } }
+    } catch (error) {
+      if (form.id === "login-form" || form.id === "signup-form") {
+        const feedback = form.querySelector("[data-form-feedback]");
+        if (feedback) { feedback.textContent = error.message || "تعذر إكمال العملية. راجع البيانات وحاول مرة أخرى."; feedback.hidden = false; }
+        else toast(error.message || "تعذر إكمال العملية.", true);
+      } else renderStatusError(error);
+    }
+    finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = submit.dataset.original || (form.id === "login-form" ? "دخول" : form.id === "signup-form" ? "إنشاء الحساب" : "إرسال");
+      }
+    }
   });
 
   async function boot() {
