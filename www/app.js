@@ -298,6 +298,7 @@
     if (state.category !== "all") query.set("main", state.category);
     if (state.storeSlug) query.set("store", state.storeSlug);
     if (state.search.trim()) query.set("q", state.search.trim().slice(0, 100));
+    if (state.subcategory) query.set("subcategory", state.subcategory);
     const data = await api(`/api/products${query.size ? `?${query.toString()}` : ""}`);
     state.products = Array.isArray(data.products) ? data.products : [];
     state.stores = Array.isArray(data.stores) ? data.stores : [];
@@ -969,7 +970,7 @@
       }
       else if (action === "subcategory") {
         state.subcategory = target.dataset.subcategory || "";
-        render();
+        await loadProducts(); render();
       }
       else if (action === "product") await showProduct(target.dataset.id);
       else if (action === "quick-add") {
