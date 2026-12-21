@@ -4,13 +4,13 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 38 (ACTIVE)**, source mirror synchronized 2026-12-17
-- Applied migration history: **86 records**, verified against the live Supabase migration list on 2026-12-17
+- Edge Function: `anqah-api` — live deployment **version 54 (ACTIVE)**, source mirror synchronized 2026-12-22
+- Applied migration history: **97 records**, verified against the live Supabase migration list on 2026-12-22
 
 ## Repository contents
 
 - `functions/anqah-api/`: seven source files mirrored from the deployed function; keep the mirror synchronized with the live deployment.
-- `migrations/applied-migrations.json`: catalog of the 86 applied migration versions and names. It is not a replayable migration chain.
+- `migrations/applied-migrations.json`: catalog of the 97 applied migration versions and names. It is not a replayable migration chain.
 - `migrations/20261216011345_fix_branch_inventory_adjustment_update_before_insert_v1.sql`: fixes branch inventory adjustments so existing rows are updated before inserts are attempted for negative deltas.
 - The repository does not contain private customer rows, password hashes, sessions, orders or payment data. This is not a full disaster-recovery backup.
 
@@ -46,3 +46,9 @@
 ## Recovery warning
 
 The migration manifest lists applied versions only. It is not a full migration SQL chain or a full database backup. Back up and restore-test the live schema and data separately in a private location before relying on disaster recovery.
+
+
+- API v54 closes an unauthenticated-by-permission trial-extension path: extending a store trial now requires `platform.merchants.approve` (or developer authority) and a real store workspace.
+- API v54 scopes staff permission delegation to an active membership in an active store, an active staff account, and a delegable non-platform permission. Owners and self-membership changes are rejected.
+- Creating staff accounts now requires an active store workspace even for platform-level user managers. Re-approving a staff request clears old membership overrides before reactivation, so removed staff do not regain stale delegated permissions.
+- `tests/admin_routes_security_static_test.ts` adds source-level regression checks for these route guards. Run with `deno test supabase/tests/admin_routes_security_static_test.ts`.
