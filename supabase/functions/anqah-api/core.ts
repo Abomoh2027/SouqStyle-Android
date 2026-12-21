@@ -810,6 +810,8 @@ export function mapProduct(p: any, store?: any, categorySlug?: string) {
     id: p.id,
     title: p.nameAr,
     description: p.descriptionAr || "",
+    nameEn: p.nameEn || "",
+    descriptionEn: p.descriptionEn || "",
     price: Number(p.priceYer),
     oldPrice: p.compareAtPriceYer ? Number(p.compareAtPriceYer) : null,
     images,
