@@ -58,6 +58,13 @@
     "كل المنتجات":"All products", "الملابس":"Clothing", "الأحذية":"Shoes", "الحقائب":"Bags",
     "الجمال والعطور":"Beauty & perfumes", "الإكسسوارات":"Accessories", "ملابس":"Clothing",
     "المفروشات والأثاث":"Home furnishings", "مفروشات وأثاث":"Home furnishings", "الأدوات المنزلية":"Home essentials", "أدوات منزلية":"Home essentials", "الحقائب والشنط":"Bags & luggage",
+    "فساتين وملابس نسائية":"Women's dresses and clothing", "عبايات وملابس تقليدية":"Abayas and traditional clothing", "بلوزات وقمصان نسائية":"Women's tops and shirts", "أطقم وملابس منزلية":"Sets and loungewear",
+    "قمصان وملابس رجالية":"Men's shirts", "بناطيل رجالية":"Men's trousers", "جاكيتات ومعاطف":"Jackets and coats", "ملابس أطفال ومواليد":"Children's clothing",
+    "أحذية نسائية":"Women's shoes", "أحذية رجالية":"Men's shoes", "أحذية أولاد":"Boys' shoes", "أحذية بنات":"Girls' shoes", "نعال وشباشب":"Slippers",
+    "حقائب وشنط يد":"Handbags", "حقائب كتف":"Shoulder bags", "حقائب ظهر ومدرسية":"Backpacks", "حقائب خصر":"Belt bags", "محافظ وحقائب صغيرة":"Wallets", "حقائب سفر":"Travel bags",
+    "مفروشات منزلية":"Home furnishings", "أطقم مفارش وأسرّة":"Bedding sets", "ملايات وأغطية":"Bed linen", "ستائر":"Curtains", "سجاد وموكيت":"Rugs and carpets", "أثاث منزلي":"Furniture", "كنب ومجالس":"Sofas and majlis", "مراتب ومخدات":"Mattresses and pillows",
+    "أدوات ومستلزمات المطبخ":"Kitchen essentials", "أدوات الطبخ والتحضير":"Cooking and prep tools", "أواني وأدوات مطبخ":"Cookware and kitchenware", "أدوات تقديم وسفرة":"Tableware", "ديكورات منزلية":"Home decor", "مستلزمات منزلية عامة":"Household essentials", "أدوات تنظيف":"Cleaning tools", "تخزين وتنظيم المنزل":"Home storage and organization",
+    "مستلزمات الجمال والعناية":"Beauty and personal care", "مكياج ومستحضرات تجميل":"Makeup", "العناية بالبشرة":"Skincare", "العناية بالشعر":"Haircare", "إكسسوارات عامة":"Accessories", "مجوهرات وحلي":"Jewelry",
     "أحذية":"Shoes", "حقائب":"Bags", "عطور وجمال":"Beauty & perfumes", "إكسسوارات":"Accessories",
     "إضافة منتج جديد":"Add a product", "طلبات المتجر":"Store orders", "طلباتي":"My orders",
     "طلبات الحسابات والمتاجر":"Account and store requests", "المتاجر":"Stores", "عمولات المنصة":"Platform fees",
@@ -177,6 +184,78 @@
   function canOpenSeller() { return !!state.user && (["merchant", "sales_manager", "sales_employee", "marketing_manager", "marketing_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
   function canOpenAdmin() { return hasPlatformRole() || !!state.user?.permissions?.some((code) => code.startsWith("platform.")); }
   function canModerateProductReviews() { return isDeveloper() || !!state.user?.permissions?.includes("products.moderate"); }
+  const PRODUCT_SUBCATEGORIES = {
+    clothes: [
+      ["women-dresses", "فساتين وملابس نسائية"],
+      ["abayas", "عبايات وملابس تقليدية"],
+      ["women-tops", "بلوزات وقمصان نسائية"],
+      ["women-sets", "أطقم وملابس منزلية"],
+      ["men-shirts", "قمصان وملابس رجالية"],
+      ["men-trousers", "بناطيل رجالية"],
+      ["men-jackets", "جاكيتات ومعاطف"],
+      ["children", "ملابس أطفال ومواليد"],
+    ],
+    shoes: [
+      ["women-shoes", "أحذية نسائية"],
+      ["men-shoes", "أحذية رجالية"],
+      ["boys-shoes", "أحذية أولاد"],
+      ["girls-shoes", "أحذية بنات"],
+      ["slippers", "نعال وشباشب"],
+    ],
+    bags: [
+      ["handbags", "حقائب وشنط يد"],
+      ["shoulder-bags", "حقائب كتف"],
+      ["backpacks", "حقائب ظهر ومدرسية"],
+      ["belt-bags", "حقائب خصر"],
+      ["women-wallets", "محافظ وحقائب صغيرة"],
+      ["travel-bags", "حقائب سفر"],
+    ],
+    furnishings: [
+      ["home-furnishings", "مفروشات منزلية"],
+      ["bedding", "أطقم مفارش وأسرّة"],
+      ["bed-linen", "ملايات وأغطية"],
+      ["curtains", "ستائر"],
+      ["rugs-carpets", "سجاد وموكيت"],
+      ["furniture", "أثاث منزلي"],
+      ["sofas", "كنب ومجالس"],
+      ["mattresses", "مراتب ومخدات"],
+    ],
+    home: [
+      ["home-kitchen", "أدوات ومستلزمات المطبخ"],
+      ["kitchen-tools", "أدوات الطبخ والتحضير"],
+      ["kitchenware", "أواني وأدوات مطبخ"],
+      ["tableware", "أدوات تقديم وسفرة"],
+      ["home-decor", "ديكورات منزلية"],
+      ["household", "مستلزمات منزلية عامة"],
+      ["cleaning-supplies", "أدوات تنظيف"],
+      ["storage-organization", "تخزين وتنظيم المنزل"],
+    ],
+    cosmetics: [
+      ["health-beauty", "مستلزمات الجمال والعناية"],
+      ["perfumes", "عطور"],
+      ["makeup", "مكياج ومستحضرات تجميل"],
+      ["skincare", "العناية بالبشرة"],
+      ["haircare", "العناية بالشعر"],
+    ],
+    accessories: [
+      ["accessories", "إكسسوارات عامة"],
+      ["watches", "ساعات"],
+      ["jewelry", "مجوهرات وحلي"],
+    ],
+  };
+
+  function productSubcategoryOptions(category, selectedSlug = "") {
+    const items = PRODUCT_SUBCATEGORIES[category] || [];
+    const selected = items.some(([slug]) => slug === selectedSlug) ? selectedSlug : (items[0]?.[0] || "");
+    return items.map(([slug, label]) => `<option value="${esc(slug)}" ${slug === selected ? "selected" : ""}>${esc(label)}</option>`).join("");
+  }
+
+  function updateProductSubcategories(form, category) {
+    const select = form?.querySelector("#product-subcategory");
+    if (!select) return;
+    select.innerHTML = productSubcategoryOptions(category);
+  }
+
   function categoryName(id) {
     const names = { all: "كل المنتجات", clothes: "الملابس", shoes: "الأحذية", bags: "الحقائب والشنط", furnishings: "المفروشات والأثاث", home: "الأدوات المنزلية", cosmetics: "الجمال والعطور", accessories: "الإكسسوارات" };
     return names[id] || "المنتجات";
@@ -489,7 +568,7 @@
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
-      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
+      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select id="product-category" name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field"><label for="product-subcategory">التصنيف الفرعي</label><select id="product-subcategory" name="categorySlug">${PRODUCT_SUBCATEGORIES.clothes.map(([slug,label],index)=>`<option value="${esc(slug)}" ${index===0?"selected":""}>${esc(label)}</option>`).join("")}</select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
       ${discrepancyPanel}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE ORDERS</span><h2>طلبات المتجر</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${renderOrders(state.sellerOrders,true)}</section>`;
@@ -977,7 +1056,12 @@
 
   document.addEventListener("change", (event) => {
     const select = event.target;
-    if (!(select instanceof HTMLSelectElement) || select.id !== "checkout-saved-address") return;
+    if (!(select instanceof HTMLSelectElement)) return;
+    if (select.id === "product-category") {
+      updateProductSubcategories(select.closest("#product-form"), select.value);
+      return;
+    }
+    if (select.id !== "checkout-saved-address") return;
     const address = state.addresses.find((item) => item.id === select.value);
     const form = select.closest("form");
     if (!form) return;
@@ -1152,8 +1236,8 @@
       }
       else if (form.id === "product-form") {
         const category = values.category || "clothes";
-        const categorySlug = { clothes:"women-dresses", shoes:"shoes", bags:"handbags", furnishings:"home-furnishings", home:"home-kitchen", cosmetics:"health-beauty", accessories:"accessories" }[category];
-        const categoryLabel = { clothes:"ملابس وأزياء", shoes:"أحذية", bags:"حقائب وشنط", furnishings:"مفروشات وأثاث", home:"أدوات منزلية", cosmetics:"جمال وعطور وعناية", accessories:"إكسسوارات" }[category] || "منتجات متنوعة";
+        const categorySlug = String(values.categorySlug || ({ clothes:"women-dresses", shoes:"women-shoes", bags:"handbags", furnishings:"home-furnishings", home:"home-kitchen", cosmetics:"health-beauty", accessories:"accessories" }[category] || "women-dresses"));
+        const categoryLabel = PRODUCT_SUBCATEGORIES[category]?.find(([slug]) => slug === categorySlug)?.[1] || ({ clothes:"ملابس وأزياء", shoes:"أحذية", bags:"حقائب وشنط", furnishings:"مفروشات وأثاث", home:"أدوات منزلية", cosmetics:"جمال وعطور وعناية", accessories:"إكسسوارات" }[category] || "منتجات متنوعة");
         const variantLines = String(values.variantsText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         const variants = variantLines.map((line, index) => {
           const parts = line.split("|").map(part => part.trim());
