@@ -95,7 +95,7 @@ const SLUG_TO_MAIN: Record<string, string> = {
   "girls-clothing": "clothes", "boys-clothing": "clothes", "children": "clothes", "newborn-clothing": "clothes",
   "men": "clothes",
   "shoes": "shoes", "women-shoes": "shoes", "men-shoes": "shoes", "boys-shoes": "shoes", "girls-shoes": "shoes", "slippers": "shoes",
-  "bags": "bags", "handbags": "bags", "shoulder-bags": "bags", "backpacks": "bags", "belt-bags": "bags",
+  "bags": "bags", "handbags": "bags", "shoulder-bags": "bags", "backpacks": "bags", "belt-bags": "bags", "travel-bags": "bags", "suitcases": "bags",
   "bag-deals": "bags", "women-wallets": "bags",
   "health-beauty": "cosmetics", "perfumes": "cosmetics", "makeup": "cosmetics", "skincare": "cosmetics", "haircare": "cosmetics",
   "accessories": "accessories", "accessory-watches": "accessories", "watches": "accessories", "jewelry": "accessories",
