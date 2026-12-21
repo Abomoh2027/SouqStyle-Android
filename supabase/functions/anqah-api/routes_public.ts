@@ -105,6 +105,11 @@ export async function authRoute(req: Request): Promise<Response> {
       await audit(user.id, "merchant.requested", "workspace", ws.id, { storeName });
     }
 
+    await audit(user.id, "auth.signup", "profile", user.id, {
+      role: user.role,
+      accountType: user.accountType,
+      phoneProvided: !!phone,
+    });
     const token = await createSession(user.id);
     const [fresh] = await db.select().from(s.profiles).where(eq(s.profiles.id, user.id)).limit(1);
     const u = fresh || user;
