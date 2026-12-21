@@ -10,7 +10,6 @@ on:
       - 'capacitor.config.json'
       - 'www/**'
       - 'scripts/**'
-      - '.github/workflows/android-apk.yml'
 
 permissions:
   contents: write
@@ -33,17 +32,32 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Restore stable Android debug keystore (optional)
+      - name: Restore Android debug signing key from repository cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: souq-style-android-debug-keystore-v1
+
+      - name: Restore signing secret or create a persistent debug key
         shell: bash
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
+          mkdir -p ~/.android
           if [[ -n "${ANDROID_DEBUG_KEYSTORE_BASE64}" ]]; then
-            mkdir -p ~/.android
             echo "${ANDROID_DEBUG_KEYSTORE_BASE64}" | base64 --decode > ~/.android/debug.keystore
-            echo "Stable Android debug signing key restored."
+            echo "Configured Android signing secret restored."
+          elif [[ -s ~/.android/debug.keystore ]]; then
+            echo "Repository-cached Android debug signing key restored."
           else
-            echo "::warning title=Unstable debug signing::ANDROID_DEBUG_KEYSTORE_BASE64 is not configured. This build may use a fresh debug signing key and may not update an already-installed APK."
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Souq Style,C=YE" \
+              -keyalg RSA -keysize 2048 -validity 10000
+            echo "::notice title=Persistent debug signing::Created the first Android debug key. GitHub Actions will cache it for subsequent builds."
           fi
 
       - name: Install dependencies
@@ -89,6 +103,7 @@ jobs:
             - يدعم زيادة/نقص مخزون المتغيرات عبر سجل الحركات وصلاحية inventory.manage.
             - يعرض تقرير فروقات مخزون المتجر للقراءة فقط عبر inventory.view؛ لا يقوم بتسوية تلقائية.
             - يلزم الإنترنت للبيانات الحية والصور البعيدة.
+            - مفتاح توقيع Debug يُحفظ في GitHub Actions cache للمحافظة على قابلية تثبيت التحديثات؛ أول تحديث فوق Build 14 قد يتطلب إزالة النسخة القديمة مرة واحدة.
             - نسخة Capacitor Debug للاختبار، وليست تطبيق Kotlin أصلياً أو إصدار Google Play production.
             - عند غياب سر ANDROID_DEBUG_KEYSTORE_BASE64 قد يختلف توقيع Debug بين البناءات، وقد يتطلب التحديث إزالة النسخة السابقة مرة واحدة.
           files: Souq-Style-Android.apk
