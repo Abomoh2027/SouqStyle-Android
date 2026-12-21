@@ -32,6 +32,19 @@ export const profiles = pgTable("profiles", {
   mustChangePassword: boolean("must_change_password").notNull().default(false),
 });
 
+export const addresses = pgTable("addresses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  recipientName: text("recipient_name").notNull(),
+  phone: text("phone").notNull(),
+  city: text("city").notNull(),
+  district: text("district").notNull().default(""),
+  addressLine: text("address_line").notNull(),
+  landmark: text("landmark").notNull().default(""),
+  isDefault: boolean("is_default").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const appSessions = pgTable("app_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
