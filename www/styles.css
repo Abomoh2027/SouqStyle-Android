@@ -23,3 +23,11 @@
 .review-item{padding:12px 0;border-bottom:1px solid var(--line)}
 .review-stars{color:var(--gold);margin-inline-start:7px}
 @media(max-width:480px){.review-photo-button{width:68px;height:68px}.review-upload-thumb{width:68px;height:68px}.review-history-item{padding:11px}}
+
+/* Native device photo picker and product image gallery */
+.product-gallery-thumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.product-gallery-thumb{width:58px;height:58px;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f4f0e9}
+.product-gallery-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+#product-images-input{min-height:44px;background:#fff;border:1px dashed #cbb8bf}
+#product-images-input::file-selector-button{border:0;border-radius:8px;background:var(--accent-soft);color:var(--accent);padding:8px 11px;margin-inline-end:10px;font-weight:700}
+@media(max-width:480px){.product-gallery-thumb{width:52px;height:52px}}
