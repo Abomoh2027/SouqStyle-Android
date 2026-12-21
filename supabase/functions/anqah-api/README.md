@@ -1,6 +1,13 @@
-# anqah-api Edge Function
+# Souq Style — Supabase Edge API
 
-Active deployed version: **37 (ACTIVE)** as of 2026-12-16. Seven source files are mirrored in this directory and the route file is synchronized with the live deployment.
+Active deployed version: **45 (ACTIVE)** as of 2026-12-21.
+
+## Database connection
+
+- The function prefers Supabase's managed `SUPABASE_DB_URL` environment variable.
+- `ANQAH_DB_URL` is retained only as a backwards-compatible fallback.
+- The standalone Android client never contains database connection strings, service-role keys, or other server secrets.
+- Postgres.js is configured with one connection, `prepare: false`, and SSL required for the Supabase transaction pooler.
 
 ## Session and permission model
 
@@ -8,20 +15,25 @@ Active deployed version: **37 (ACTIVE)** as of 2026-12-16. Seven source files ar
 - A Supabase public publishable key is sent separately in `apikey`.
 - Developer identity is resolved from the protected developer registry; platform administrators require explicit grants.
 - Store permissions are scoped by workspace membership. Sensitive stock changes require `inventory.manage`; stock discrepancy reads require `inventory.view`.
-- Do not put database URLs, service-role keys or other server secrets in the Android bundle or GitHub.
+- Product creation and image upload both require store-scoped `products.manage`. Images are uploaded server-side to the existing public `product-media` bucket under `{workspaceId}/{userId}/{uuid}.{jpg|png|webp}` paths.
+- The Android app sends compressed image data only. The server verifies MIME type, file signature, file size, image count and the caller's store permission before uploading. The service key is never sent to the device.
+- Product image upload supports up to three JPEG/PNG/WebP images per product, with a 1.2 MB server-side limit per compressed image. Public product details return up to five stored image URLs.
+- Product/review upload failures return user-safe Arabic messages. Full database errors remain in server logs only.
+- Public catalog reads are covered by the GitHub Actions backend smoke test, alongside health and unauthenticated access checks.
 
-## v35 — product variant creation
+## Product and inventory API
 
-The products POST route accepts up to 100 validated size/color variants and inserts the product plus variant rows in one transaction. Product stock is initialized from the sum of its variants; products start with zero reviews and no synthetic rating.
+- The products POST route accepts up to 100 validated size/color variants and inserts the product plus variant rows in one transaction. Product stock is initialized from the sum of its variants; products start with zero reviews and no synthetic rating.
+- Product photos can be selected in the Android UI from the local photo picker, previewed, removed before submit and uploaded with the product.
+- The products PATCH route accepts `action: "adjustVariantStock"`, product ID, optional active variant ID, integer delta and note. It requires store-scoped `inventory.manage`, sets the custom-session user's identity inside a DB transaction and calls `public.adjust_workspace_inventory`.
+- The products GET route accepts `inventoryReport=1` and a workspace ID. It requires `inventory.view` for that store and calls `public.inventory_discrepancies` under the current app user identity. It returns product/variant label, catalog stock, and total branch stock. This endpoint is read-only and never auto-reconciles stock.
 
-## v36 — stock adjustment
+## Reviews and moderation
 
-The products PATCH route accepts `action: "adjustVariantStock"`, product ID, optional active variant ID, integer delta and note. It requires store-scoped `inventory.manage`, sets the custom-session user's identity inside a DB transaction and calls `public.adjust_workspace_inventory`. The database records inventory movements and audit events and updates both catalog and branch inventory.
-
-## v37 — discrepancy report
-
-The products GET route accepts `inventoryReport=1` and a workspace ID. It requires `inventory.view` for that store and calls `public.inventory_discrepancies` under the current app user identity. It returns product/variant label, catalog stock, and total branch stock. This endpoint is read-only and never auto-reconciles stock.
+- Reviews can be submitted only for products in a delivered order and remain unpublished until moderator approval.
+- Review photos are stored in the private `review-media` bucket with a maximum of three photos per review. The server checks image magic bytes and generates signed URLs for viewing.
+- Review reports and moderation decisions are handled server-side. The audit history is limited by the developer/platform permission model.
 
 ## Database fix — migration 84
 
-The branch inventory movement trigger now updates an existing row before attempting to insert a new one. This avoids a CHECK constraint failure when negative proposed INSERT rows are validated before ON CONFLICT processing. A rollback-only test passed for paired increase/decrease on both variant and general product stock; overdraw attempts were rejected.
+The branch inventory movement trigger updates an existing row before attempting to insert a new one. This avoids a CHECK constraint failure when negative proposed INSERT rows are validated before ON CONFLICT processing. A rollback-only test passed for paired increase/decrease on both variant and general product stock; overdraw attempts were rejected.
