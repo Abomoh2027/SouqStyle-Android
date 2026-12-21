@@ -16,6 +16,11 @@ assert.match(source, /password !== confirmPassword/, "Signup must reject mismatc
 assert.match(source, /phoneDigits.length < 8/, "Signup must validate the international phone number");
 assert.match(source, /furnishings/);
 assert.match(source, /home-kitchen/);
+assert.match(source, /PRODUCT_SUBCATEGORIES/, "Seller product form must offer subcategory choices");
+assert.match(source, /product-subcategory/, "Seller must be able to select a detailed product category");
+assert.match(source, /travel-bags/, "Bag subcategories must include travel bags");
+assert.match(source, /kitchen-tools/, "Home subcategories must include kitchen tools");
+assert.match(source, /bedding/, "Furnishing subcategories must include bedding");
 assert.match(source, /function renderAddressBook/);
 assert.match(source, /\/api\/addresses/, "Saved addresses must load from the protected API");
 assert.match(source, /checkout-saved-address/, "Checkout must allow a saved delivery address");
@@ -23,6 +28,7 @@ assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared 
 
 assert.match(apiSource, /home_furnishings/);
 assert.match(apiSource, /home_essentials/);
+assert.match(apiSource, /luggage|suitcase/, "API must recognize travel bag product subcategories");
 const addressLocks = apiSource.match(/pg_advisory_xact_lock/g) || [];
 const addressLocksWithBigint = apiSource.match(/hashtext\(\$\{user\.id\}::text\)::bigint/g) || [];
 assert.equal(addressLocks.length, 3, "The three address-book writes must use a per-user transaction lock");
