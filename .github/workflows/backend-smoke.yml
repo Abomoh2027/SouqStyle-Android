@@ -1,0 +1,96 @@
+name: Supabase Backend Smoke Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/anqah-api/**'
+      - 'supabase/migrations/**'
+      - 'www/**'
+      - '.github/workflows/backend-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: souq-style-backend-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read public Supabase key from standalone client
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('www/app.js', 'utf8');
+          const match = source.match(/const SUPABASE_PUBLISHABLE_KEY = "([^"]+)";/);
+          if (!match) throw new Error('Public Supabase publishable key was not found in www/app.js');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'SUPABASE_PUBLISHABLE_KEY=' + match[1] + '\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'SUPABASE_URL=https://cceszlvajepbwfqfzphj.supabase.co\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'API_BASE=https://cceszlvajepbwfqfzphj.supabase.co/functions/v1/anqah-api\n');
+          console.log('Publishable key detected (value masked).');
+          console.log('::add-mask::' + match[1]);
+          NODE
+
+      - name: Check Edge Function health
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(curl --fail --silent --show-error --max-time 20 \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+            "$API_BASE/health")"
+          printf '%s' "$body" | node -e '
+            let data = "";
+            process.stdin.on("data", chunk => data += chunk);
+            process.stdin.on("end", () => {
+              const health = JSON.parse(data);
+              if (health.ok !== true || health.backend !== "supabase-edge-function") {
+                console.error("Unexpected backend health response:", health);
+                process.exit(1);
+              }
+              console.log("Edge Function health check passed.");
+            });
+          '
+
+      - name: Verify unauthenticated review and admin requests are blocked
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          reviews_status="$(curl --silent --show-error --max-time 20 \
+            -o "$RUNNER_TEMP/reviews-unauthenticated.json" -w '%{http_code}' \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+            "$API_BASE/api/reviews")"
+          if [[ "$reviews_status" != "401" ]]; then
+            echo "Expected /api/reviews to reject unauthenticated access with 401, got $reviews_status"
+            cat "$RUNNER_TEMP/reviews-unauthenticated.json"
+            exit 1
+          fi
+
+          admin_status="$(curl --silent --show-error --max-time 20 \
+            -o "$RUNNER_TEMP/admin-unauthenticated.json" -w '%{http_code}' \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+            "$API_BASE/api/admin?reviews=1")"
+          if [[ "$admin_status" != "401" ]]; then
+            echo "Expected /api/admin?reviews=1 to reject unauthenticated access with 401, got $admin_status"
+            cat "$RUNNER_TEMP/admin-unauthenticated.json"
+            exit 1
+          fi
+
+          echo "Review submission and moderation queue reject unauthenticated requests."
