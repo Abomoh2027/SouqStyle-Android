@@ -3,6 +3,7 @@
 import { CORS, fail } from "./core.ts";
 import { authRoute, productsRoute, cartRoute, favoritesRoute, reviewsRoute, notificationsRoute, addressesRoute } from "./routes_public.ts";
 import { ordersRoute } from "./routes_orders.ts";
+import { paymentsRoute, returnsRoute } from "./routes_payments_returns.ts";
 import { adminRoute } from "./routes_admin.ts";
 
 function routeOf(pathname: string): string {
@@ -29,6 +30,8 @@ Deno.serve(async (req: Request) => {
       case "/api/cart": return await cartRoute(req);
       case "/api/favorites": return await favoritesRoute(req);
       case "/api/orders": return await ordersRoute(req, url);
+      case "/api/payments": return await paymentsRoute(req, url);
+      case "/api/returns": return await returnsRoute(req, url);
       case "/api/reviews": return await reviewsRoute(req);
       case "/api/notifications": return await notificationsRoute(req);
       case "/api/addresses": return await addressesRoute(req);
