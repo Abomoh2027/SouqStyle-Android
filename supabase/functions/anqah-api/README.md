@@ -52,3 +52,12 @@ The branch inventory movement trigger updates an existing row before attempting 
 - Public home categories include clothing, shoes, bags, home furnishings/furniture, home essentials/kitchen, beauty and personal care, and accessories.
 - The backend maps recognized home-furnishing and household category slugs into the same top-level filters used by the storefront. No new tables are required.
 - The APK pipeline runs a small authentication/catalog UI contract check to prevent accidental regression of the dialog dismissal fix and category list.
+
+## Private delivery addresses
+
+- The existing `public.addresses` table is reused; no duplicate address table or migration is introduced.
+- `GET/POST/PATCH/DELETE /api/addresses` requires a valid Souq Style app session and filters every query by the session user's ID.
+- The API validates recipient, international phone, city, district and address lengths against the database checks.
+- Default-address changes use a per-user transaction lock. Adding the first address makes it default; deleting a default promotes the newest remaining address.
+- The client clears cached addresses when the session is cleared, shows CRUD controls in the account page and pre-fills checkout from the saved default address.
+- The API never returns addresses for other users. RLS policies remain enabled on the existing table.
