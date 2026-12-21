@@ -1,6 +1,6 @@
 # Souq Style — Supabase Edge API
 
-Active deployed version: **46 (ACTIVE)** as of 2026-12-21.
+Active deployed version: **47 (ACTIVE)** as of 2026-12-21.
 
 ## Database connection
 
@@ -44,6 +44,7 @@ The branch inventory movement trigger updates an existing row before attempting 
 - Authentication errors are shown inside the existing form; entered values remain intact so the user can correct the data without restarting.
 - New accounts require a full name, a valid email address, an international phone number with country code (8–15 digits), and an 8–128 character password. The client also confirms that both password fields match.
 - Password confirmation is checked by the client and is never stored. Server-side signup validation is authoritative.
+- Successful customer account creation records an `auth.signup` audit event with role/account type and a phone-present flag only; it never includes a password or raw phone number.
 - Existing accounts are not forced to change their saved passwords during sign-in.
 
 ## Expanded shopping taxonomy
