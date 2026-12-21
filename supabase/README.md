@@ -4,7 +4,7 @@
 - Project URL: `https://cceszlvajepbwfqfzphj.supabase.co`
 - Region: `ap-southeast-2`
 - PostgreSQL major version: 17
-- Edge Function: `anqah-api` — live deployment **version 56 (ACTIVE)**, source mirror synchronized 2026-12-22
+- Edge Function: `anqah-api` — live deployment **version 57 (ACTIVE)**, source mirror synchronized 2026-12-22
 - Applied migration history: **98 records**, verified against the live Supabase migration list on 2026-12-22
 
 ## Repository contents
@@ -31,8 +31,8 @@
 - The database's current inventory discrepancy report found 9 pre-existing records across four stores at the last check; all showed branch totals greater than catalog stock. These were not auto-reconciled.
 
 
-- API v38 scopes effective store permissions to active memberships of active store workspaces. Public product details and listings explicitly enforce publication and active-store visibility despite the server-side database connection; inventory-only staff can no longer edit product pricing/content, and adding a cart item rechecks active store status.
-- API v38 requires a delivered order line before accepting a review, attaches the review to that order, queues new reviews for moderation, and limits deletion of other users' reviews to store product managers or platform moderators.
+- Historical API v38 scoped effective store permissions to active memberships of active store workspaces. Public product details and listings explicitly enforce publication and active-store visibility despite the server-side database connection; inventory-only staff can no longer edit product pricing/content, and adding a cart item rechecks active store status.
+- Historical API v38 required a delivered order line before accepting a review, attaches the review to that order, queues new reviews for moderation, and limits deletion of other users' reviews to store product managers or platform moderators.
 - `migrations/20261216213109_restrict_profile_password_hash_to_server.sql` and `migrations/20261216213139_restrict_profile_password_hash_to_server.sql` both apply the same idempotent column-grant restriction. Their duplicate records are preserved in the manifest exactly as reported by Supabase. `authenticated` and `anon` cannot read `profiles.password_hash`; the server-side `service_role` retains access for login verification.
 - `tests/profile_hash_privilege_test.sql` passed 11 checks. `tests/store_owner_tenant_isolation_test.sql` passed 25 checks using an active store owner without platform-wide privileges.
 
@@ -48,8 +48,8 @@
 The migration manifest lists applied versions only. It is not a full migration SQL chain or a full database backup. Back up and restore-test the live schema and data separately in a private location before relying on disaster recovery.
 
 
-- API v54 closes an unauthenticated-by-permission trial-extension path: extending a store trial now requires `platform.merchants.approve` (or developer authority) and a real store workspace.
-- API v54 scopes staff permission delegation to an active membership in an active store, an active staff account, and a delegable non-platform permission. Owners and self-membership changes are rejected.
+- Historical API v54 closed an unauthenticated-by-permission trial-extension path: extending a store trial now requires `platform.merchants.approve` (or developer authority) and a real store workspace.
+- Historical API v54 scoped staff permission delegation to an active membership in an active store, an active staff account, and a delegable non-platform permission. Owners and self-membership changes are rejected.
 - Creating staff accounts now requires an active store workspace even for platform-level user managers. Re-approving a staff request clears old membership overrides before reactivation, so removed staff do not regain stale delegated permissions.
 - `tests/admin_routes_security_static_test.ts` adds source-level regression checks for these route guards. Run with `deno test supabase/tests/admin_routes_security_static_test.ts`.
 
@@ -58,3 +58,9 @@ The migration manifest lists applied versions only. It is not a full migration S
 - The same migration corrects the store payment-proof queue's recipient-name fallback to read `shipping_address.name` written by the checkout API, while retaining historical `recipient_name` compatibility.
 - API v56 runs order-status compare-and-set updates inside a transaction with the verified app-session user ID set locally for database triggers. Cancellation restock movements and order-event audit actors can therefore retain the responsible user instead of a null actor.
 - `tests/payment_returns_security_test.sql` passed 28 checks covering payment storage privacy, store and platform scoping, return workflow permissions, customer ownership, RLS and direct table grants. `tests/order_routes_security_static_test.ts` adds regression checks for order API scope and trigger attribution.
+
+
+- API v57 registers `GET/POST /api/payments` and `GET/POST /api/returns` for the standalone Android client's custom `x-anqah-token` session.
+- Payment routes support customer proof status, owner-verified private image upload, signed store proof queues (15-minute URLs), proof approval/rejection and recording collected payments. Return routes support customer requests, store review, refund references and a permission-gated platform queue.
+- Every RPC call sets the already-verified app user ID only within a database transaction, allowing the existing security-definer procedures to enforce the same ownership and workspace grants as normal authenticated database calls. The service key is never sent to the client.
+- `tests/payments_returns_routes_security_static_test.ts` adds source regression checks for route registration, session identity, proof image validation and role-specific workflow permissions.
