@@ -307,38 +307,8 @@ export async function productsRoute(req: Request, url: URL): Promise<Response> {
 
     if (searchTerm) {
       // Escape ILIKE wildcards so user text is treated as a literal substring.
-      const escapedTerm = searchTerm.replace(/[\\%_]/g, "\\\\    // The Edge Function connection bypasses RLS; include only published
-    // products belonging to active store workspaces in the public catalogue.
-    const activeStores = await db.select({ id: s.workspaces.id })
-      .from(s.workspaces)
-      .where(and(
-        eq(s.workspaces.workspaceType, "store"),
-        eq(s.workspaces.status, "active"),
-      ));
-    const activeStoreIds = activeStores.map((store) => store.id);
-    let rows = activeStoreIds.length
-      ? await db.select().from(s.products)
-          .where(and(eq(s.products.isPublished, true), inArray(s.products.storeId, activeStoreIds)))
-          .orderBy(desc(s.products.createdAt))
-      : [];
-    if (storeSlug) {
-      const [ws] = await db.select().from(s.workspaces)
-        .where(and(
-          eq(s.workspaces.slug, storeSlug),
-          eq(s.workspaces.workspaceType, "store"),
-          eq(s.workspaces.status, "active"),
-        ))
-        .limit(1);
-      rows = ws ? rows.filter((r) => r.storeId === ws.id) : [];
-    }
-    if (mainCat && mainCat !== "all") {
-      const slugs = slugsForMain(mainCat);
-      const cats = slugs.length ? await db.select().from(s.categories).where(inArray(s.categories.slug, slugs)) : [];
-      const ids = new Set(cats.map((c) => c.id));
-      rows = rows.filter((r) => ids.has(r.categoryId));
-    }
-    const products = await enrichProducts(rows);");
-      const pattern = `%${escapedTerm}%`;
+      const escapedTerm = searchTerm.replace(/[\\%_]/g, (character) => "\\" + character);
+      const pattern = "%" + escapedTerm + "%";
       const [matchingStores, matchingCategories] = await Promise.all([
         db.select({ id: s.workspaces.id }).from(s.workspaces)
           .where(and(
