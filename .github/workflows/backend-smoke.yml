@@ -102,15 +102,7 @@ jobs:
               cat "$RUNNER_TEMP/catalog-$category.json"
               exit 1
             fi
-            node - "$RUNNER_TEMP/catalog-$category.json" "$category" <<'NODE'
-            const fs = require('node:fs');
-            const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-            if (!Array.isArray(data.products) || !Array.isArray(data.stores)) {
-              console.error('Category response is missing catalog arrays for', process.argv[3]);
-              process.exit(1);
-            }
-            console.log('Category filter passed:', process.argv[3], 'products:', data.products.length);
-            NODE
+            node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!Array.isArray(data.products)||!Array.isArray(data.stores)){console.error("Invalid category response:",process.argv[2]);process.exit(1)} console.log("Category filter passed:",process.argv[2],"products:",data.products.length)' "$RUNNER_TEMP/catalog-$category.json" "$category"
           done
 
       - name: Verify signup rejects incomplete account details without creating an account
