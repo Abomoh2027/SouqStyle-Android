@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const source = fs.readFileSync("www/app.js", "utf8");
 const apiSource = fs.readFileSync("supabase/functions/anqah-api/routes_public.ts", "utf8");
+const coreSource = fs.readFileSync("supabase/functions/anqah-api/core.ts", "utf8");
 
 assert.match(source, /data-modal-backdrop/);
 assert.match(source, /backdrop && origin === backdrop/, "Only a direct backdrop tap may close a dialog");
@@ -33,7 +34,8 @@ assert.match(apiSource, /ilike\(s\.products\.nameAr/, "The catalogue API must se
 assert.match(apiSource, /ilike\(s\.products\.descriptionAr/, "The catalogue API must search Arabic product descriptions in the database");
 assert.match(apiSource, /ilike\(s\.products\.nameEn/, "The catalogue API must search English product names in the database");
 assert.match(apiSource, /ilike\(s\.products\.descriptionEn/, "The catalogue API must search English product descriptions in the database");
-assert.match(apiSource, /nameEn:\s*p\.nameEn/, "The API must pass English product names to client-side matching");
+assert.match(coreSource, /nameEn:\s*p\.nameEn/, "The API mapper must pass English product names to client-side matching");
+assert.match(coreSource, /descriptionEn:\s*p\.descriptionEn/, "The API mapper must pass English product descriptions to client-side matching");
 assert.match(source, /p\.nameEn/, "The client must retain English product matches");
 assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared on session changes");
 
