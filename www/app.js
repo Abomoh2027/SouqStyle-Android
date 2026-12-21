@@ -297,6 +297,7 @@
     const query = new URLSearchParams();
     if (state.category !== "all") query.set("main", state.category);
     if (state.storeSlug) query.set("store", state.storeSlug);
+    if (state.search.trim()) query.set("q", state.search.trim().slice(0, 100));
     const data = await api(`/api/products${query.size ? `?${query.toString()}` : ""}`);
     state.products = Array.isArray(data.products) ? data.products : [];
     state.stores = Array.isArray(data.stores) ? data.stores : [];
@@ -1178,7 +1179,7 @@
       }
       else if (form.id === "search-form") {
         state.search = document.getElementById("global-search").value || "";
-        if (!state.products.length) await loadProducts();
+        await loadProducts();
         if (state.route !== "home" && !["offers","stores"].includes(state.route)) state.route="home";
         render();
       }
