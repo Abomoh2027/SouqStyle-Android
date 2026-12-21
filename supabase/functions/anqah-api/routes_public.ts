@@ -949,13 +949,13 @@ export async function addressesRoute(req: Request): Promise<Response> {
   }
 
   if (req.method === "POST") {
-    let values: ReturnType<typeof addressInput>;
-    try { values = addressInput(await readBody(req)); }
-    catch (error) { return fail((error as Error).message, 400); }
     const body = await readBody(req);
+    let values: ReturnType<typeof addressInput>;
+    try { values = addressInput(body); }
+    catch (error) { return fail((error as Error).message, 400); }
     const isDefaultRequested = body.isDefault === true;
     const created = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}::text)::bigint)`);
       const existing = await tx.select({ id: s.addresses.id }).from(s.addresses)
         .where(eq(s.addresses.userId, user.id));
       const makeDefault = isDefaultRequested || existing.length === 0;
