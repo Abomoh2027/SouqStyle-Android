@@ -27,6 +27,10 @@ assert.match(source, /bedding/, "Furnishing subcategories must include bedding")
 assert.match(source, /function renderAddressBook/);
 assert.match(source, /\/api\/addresses/, "Saved addresses must load from the protected API");
 assert.match(source, /checkout-saved-address/, "Checkout must allow a saved delivery address");
+assert.match(source, /query\.set\("q", state\.search\.trim\(\)/, "Global search must send the search term to the backend");
+assert.match(apiSource, /url\.searchParams\.get\("q"\)/, "The catalogue API must accept server-side search terms");
+assert.match(apiSource, /ilike\(s\.products\.nameAr/, "The catalogue API must search product names in the database");
+assert.match(apiSource, /ilike\(s\.products\.descriptionAr/, "The catalogue API must search product descriptions in the database");
 assert.match(source, /state.addresses = \[\]/, "Saved addresses must be cleared on session changes");
 
 const categoryInsert = apiSource.match(/db\.insert\(s\.categories\)\.values\(\{([\s\S]*?)\}\)/);
