@@ -13,7 +13,10 @@ import {
 
 const COLORS = ["#9D2C4A", "#0F766E", "#B45309", "#0369A1", "#BE185D", "#7C3AED", "#111827"];
 
-const PRODUCT_TYPE_IDS = ["clothing", "shoes", "bags", "accessories", "perfumes", "beauty", "skincare", "haircare", "beauty_tools"];
+const PRODUCT_TYPE_IDS = [
+  "clothing", "shoes", "bags", "accessories", "perfumes", "beauty",
+  "skincare", "haircare", "beauty_tools", "home_furnishings", "home_essentials",
+];
 
 function resolveProductType(explicit: unknown, categorySlug: string, mainCategory: string): string | null {
   const requested = String(explicit || "").trim().toLowerCase();
@@ -27,13 +30,17 @@ function resolveProductType(explicit: unknown, categorySlug: string, mainCategor
   if (slug === "health-beauty") return "beauty_tools";
   if (/shoe|slipper/.test(slug)) return "shoes";
   if (/bag|wallet|backpack|handbag/.test(slug)) return "bags";
-  if (/accessor|watch/.test(slug)) return "accessories";
+  if (/accessor|watch|jewel/.test(slug)) return "accessories";
+  if (/furnish|furniture|bedding|bed-linen|curtain|rug|carpet|sofa|mattress/.test(slug)) return "home_furnishings";
+  if (/home|kitchen|household|tableware|cleaning|storage|decor/.test(slug)) return "home_essentials";
 
   const main = String(mainCategory || "").trim().toLowerCase();
   if (main === "shoes") return "shoes";
   if (main === "bags") return "bags";
   if (main === "accessories") return "accessories";
   if (main === "cosmetics") return "beauty_tools";
+  if (main === "furnishings") return "home_furnishings";
+  if (main === "home") return "home_essentials";
   if (main === "clothes" || main === "clothing") return "clothing";
   return null;
 }
