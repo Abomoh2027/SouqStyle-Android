@@ -1042,10 +1042,10 @@ async function adminRoute(req: Request): Promise<Response> {
         ? rest("system_user_permissions?select=user_id,permission_code,granted_by,created_at",ctx.token)
         : Promise.resolve([]),
       isPlatformAdmin
-        ? rest("rpc/list_platform_stores",ctx.token,"POST",{})
+        ? rest("stores?select=id,name,owner_id,is_active,is_deleted,is_verified,delegation_enabled,created_at&is_deleted=eq.false&order=created_at.desc&limit=500",ctx.token)
         : Promise.resolve([]),
       (isPlatformAdmin || permissions.has("commissions.report"))
-        ? rest("commission_ledger?select=gross,platform_fee,platform_net,status&limit=1000",ctx.token)
+        ? rest("commission_ledger?select=*&limit=1000",ctx.token)
         : Promise.resolve([]),
     ]);
     const users=(userRows||[]).filter((x: any)=>!x.is_deleted).map((u: any)=>({
@@ -1072,18 +1072,27 @@ async function adminRoute(req: Request): Promise<Response> {
         rest("orders?select=store_id,id&is_deleted=eq.false&store_id=in.("+storeIds.join(",")+")",ctx.token),
       ]);
     }
+    const ownerIds=[...new Set(storeList.map((s: any)=>s.owner_id).filter(Boolean))];
+    const ownerRows=ownerIds.length
+      ? await rest("profiles?select=id,full_name,email&id=in.("+ownerIds.join(",")+")",ctx.token)
+      : [];
+    const ownerMap=new Map((ownerRows||[]).map((p: any)=>[p.id,p]));
     const workspaces=storeList.map((s: any)=>({
-      id:s.store_id,name:s.store_name,ownerName:s.owner_name || "",ownerEmail:s.owner_email || "",
-      city:"",status:s.is_active?"active":"inactive",productsCount:(productCounts||[]).filter((p: any)=>p.store_id===s.store_id).length,
-      ordersCount:(orderCounts||[]).filter((o: any)=>o.store_id===s.store_id).length,
+      id:s.id,name:s.name,ownerName:(ownerMap.get(s.owner_id) as any)?.full_name || "",
+      ownerEmail:(ownerMap.get(s.owner_id) as any)?.email || "",
+      city:"",status:s.is_active?"active":"inactive",
+      productsCount:(productCounts||[]).filter((p: any)=>p.store_id===s.id).length,
+      ordersCount:(orderCounts||[]).filter((o: any)=>o.store_id===s.id).length,
       isVerified:!!s.is_verified,delegationEnabled:!!s.delegation_enabled,trialDaysLeft:null,
     }));
     const commissionList=Array.isArray(commissionRows)?commissionRows:[];
     const commissionTotals={
-      gross:commissionList.reduce((sum: number,x: any)=>sum+Number(x.gross||0),0),
-      due:commissionList.filter((x: any)=>x.status==="pending").reduce((sum: number,x: any)=>sum+Number(x.platform_net||0),0),
+      available:false,
+      gross:null,
+      due:null,
       count:commissionList.length,
-      waivedCount:commissionList.filter((x: any)=>x.status==="waived").length,
+      waivedCount:null,
+      note:"تم تحميل قيود العمولات، لكن يلزم اعتماد مطابقة الحقول المالية قبل احتساب الإجماليات.",
     };
     return response({
       stats:{
