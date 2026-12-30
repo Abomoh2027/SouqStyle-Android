@@ -746,9 +746,9 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
     const savedProduct = saved?.product || null;
     const productId = savedProduct?.id;
     let imagesSaved = false;
-    if (productId) {
+    if (productId && (!body.id || dataUrls.length>0)) {
       if (body.id) {
-        try { await rest("product_images?product_id=eq."+encodeURIComponent(productId),ctx.token,"DELETE",undefined,"return=minimal"); } catch { /* preserve current images if delete is not permitted */ }
+        await rest("product_images?product_id=eq."+encodeURIComponent(productId),ctx.token,"DELETE",undefined,"return=minimal");
       }
       try {
         await rest("product_images",ctx.token,"POST",imageUrls.map((image,index)=>({
@@ -836,6 +836,13 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
     if (body.action==="active") {
       await rest("store_members?id=eq."+encodeURIComponent(memberId),ctx.token,"PATCH",{is_active:!!body.isActive},"return=minimal");
       return response({ok:true});
+    }
+    if (body.action==="delegation") {
+      const storeId=String(body.storeId || memberships[0]?.store_id || "");
+      const team=memberships.find((x: any)=>x.store_id===storeId);
+      if (!team || !(team.is_owner || platformAdmin)) return fail("تغيير إعدادات التفويض متاح لمالك المتجر أو الإدارة العليا.",403);
+      await rest("rpc/set_store_delegation",ctx.token,"POST",{p_store:storeId,p_enabled:!!body.enabled});
+      return response({ok:true,enabled:!!body.enabled});
     }
     return fail("نوع تحديث الفريق غير معروف.",400);
   }
