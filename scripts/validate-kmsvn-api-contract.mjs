@@ -14,6 +14,7 @@ const requiredRoutes = [
   'path === "/api/notifications"',
   'path === "/api/addresses"',
   'path === "/api/orders"',
+  'path === "/api/shipments"',
   'path === "/api/payments"',
   'path === "/api/returns"',
   'path === "/api/team"',
@@ -44,5 +45,22 @@ assert.match(client, /id="profile-form"/, "Account page must expose profile edit
 assert.match(client, /id="avatar-form"/, "Account page must expose private avatar uploads");
 assert.match(client, /id="password-form"/, "Account page must expose password changes");
 assert.match(client, /requiresEmailVerification/, "Signup must handle the email verification step");
+
+
+assert.match(api, /rpc\\/list_store_team/, "Team membership must be loaded through the tenant-scoped RPC");
+assert.match(api, /rpc\\/set_member_permissions/, "Delegated store permissions must use the guarded RPC");
+assert.match(api, /rpc\\/set_store_delegation/, "Store delegation changes must use the guarded RPC");
+assert.match(api, /rpc\\/list_store_delivery_members|store_members\\?/, "Delivery assignment must be backed by store membership");
+assert.match(api, /color_hex/, "Variant color swatches must be preserved");
+assert.match(api, /age_group_code/, "Product age-group classification must be preserved");
+assert.match(api, /low_stock_threshold/, "Product low-stock threshold must be preserved");
+assert.match(api, /rpc\\/get_store_inventory/, "Inventory reconciliation must query the live inventory RPC");
+assert.match(api, /rpc\\/get_store_low_stock/, "Low-stock alerts must query the live inventory RPC");
+
+assert.match(client, /id="product-edit-form"/, "Seller product editing form must be available");
+assert.match(client, /id="team-member-form"/, "Store team invitation form must be available");
+assert.match(client, /id="product-review-form"/, "Verified order review form must be available");
+assert.match(client, /state.route === "shipments"/, "Delivery workspace must be available");
+assert.match(client, /data-action="shipment-status"/, "Delivery staff must be able to update assigned shipment status");
 
 console.log("KMSVN API and Android client contract checks passed.");
