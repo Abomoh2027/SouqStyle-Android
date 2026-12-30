@@ -249,6 +249,16 @@ contract are completed and verified. Do not change only the project URL in
 - Migration:
   `supabase/kmsvn-migrations/20261230174000_restrict_profile_self_updates_and_add_private_cart_v1.sql`.
 
+### Additional KMSVN implementation completed in this branch
+
+- Dedicated API routes for store-scoped product editing, catalog filters, team management, platform account review, profile/password/avatar, cart, checkout options, private payment proofs, returns, verified-order reviews, and assigned shipments.
+- The API validates the Supabase Auth bearer token for protected routes and relies on the target project's RLS and guarded RPC functions for tenant isolation.
+- Checkout options are read from active KMSVN payment and shipping reference data.
+- Product metadata now includes bilingual names/descriptions, SKU/barcode, gender, age group, material, tags, low-stock threshold, variant SKU/barcode, and HEX color swatches.
+- New top-level catalog sections for clothing, furnishings, and household supplies are present in KMSVN.
+- Assigned delivery staff can update shipment status; cross-store shipment assignment remains limited to the store owner/authorized shipment manager or full platform admin.
+- Admin dashboard store reads now use the target `stores` columns; commission aggregates are intentionally withheld until the ledger's exact financial fields are verified.
+
 ### Remaining cutover requirements
 
 1. Design and deploy an API compatible with the KMSVN schema and its existing
