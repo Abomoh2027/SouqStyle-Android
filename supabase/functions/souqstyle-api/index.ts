@@ -198,7 +198,7 @@ async function userPayload(ctx: { auth: any; profile: any; token: string }): Pro
     governorateCode: ctx.profile.governorate_code || "",
     primaryWorkspaceId: first?.store_id || "",
     storeName: first?.store_name || "",
-    permissions: [...permissionSet],
+    permissions: [...new Set([...permissionSet,...systemPermissions])],
     systemPermissions,
     storeAccess: access,
   };
@@ -887,9 +887,12 @@ async function favoritesRoute(req: Request): Promise<Response> {
     const body = await bodyOf(req);
     const productId = String(body.productId || "");
     if (!/^[0-9a-f-]{36}$/i.test(productId)) return fail("المنتج غير صحيح.",400);
-    const rows = await rest("favorites?select=product_id&product_id=eq." + encodeURIComponent(productId),ctx.token);
-    if (Array.isArray(rows) && rows.length) {
-      await rest("favorites?product_id=eq." + encodeURIComponent(productId),ctx.token,"DELETE",undefined,"return=minimal");
+    const rows = await rest("favorites?select=product_id,is_deleted&product_id=eq." + encodeURIComponent(productId),ctx.token);
+    const existing = Array.isArray(rows) ? rows[0] : null;
+    if (existing && !existing.is_deleted) {
+      await rest("favorites?product_id=eq." + encodeURIComponent(productId),ctx.token,"PATCH",{is_deleted:true},"return=minimal");
+    } else if (existing && existing.is_deleted) {
+      await rest("favorites?product_id=eq." + encodeURIComponent(productId),ctx.token,"PATCH",{is_deleted:false},"return=minimal");
     } else {
       await rest("favorites",ctx.token,"POST",{user_id:ctx.auth.id,product_id:productId,is_deleted:false},"return=minimal");
     }
@@ -906,7 +909,9 @@ async function notificationsRoute(req: Request): Promise<Response> {
     const rows = await rest("notifications?select=id,type_code,title_ar,title_en,body_ar,body_en,data,is_read,created_at&is_deleted=eq.false&order=created_at.desc&limit=100",ctx.token);
     const notifications = (rows || []).map((x: any) => ({
       id:x.id,type:x.type_code,title:x.title_ar || x.title_en || "",
-      body:x.body_ar || x.body_en || "",data:x.data || {},isRead:!!x.is_read,createdAt:x.created_at,
+      titleAr:x.title_ar || "",titleEn:x.title_en || "",
+      body:x.body_ar || x.body_en || "",bodyAr:x.body_ar || "",bodyEn:x.body_en || "",
+      data:x.data || {},isRead:!!x.is_read,createdAt:x.created_at,
     }));
     return response({notifications,unread:notifications.filter((x: any)=>!x.isRead).length});
   }
