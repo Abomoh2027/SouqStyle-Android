@@ -4,7 +4,7 @@
 
 **آخر تحديث: 30 ديسمبر 2026**
 
-قاعدة الإنتاج المستهدفة والمعتمدة هي **Supabase project `kmsvnkjethemjvwtafgp`**، وواجهة التطبيق على فرع `migration/kmsvn-adoption` تتصل بخدمة `souqstyle-api` المنشورة في هذا المشروع بالإصدار **6**.
+قاعدة الإنتاج المستهدفة والمعتمدة هي **Supabase project `kmsvnkjethemjvwtafgp`**، وواجهة التطبيق على فرع `migration/kmsvn-adoption` تتصل بخدمة `souqstyle-api` المنشورة في هذا المشروع بالإصدار **7**.
 
 - معرّف Android: `com.souqstyle.marketplace`.
 - واجهة Android المحلية داخل `www/` ومبنية باستخدام Capacitor.
