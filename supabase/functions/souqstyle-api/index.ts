@@ -401,10 +401,13 @@ async function inventoryReportRoute(req: Request,url: URL): Promise<Response> {
   const memberships=Array.isArray(teams)?teams:[];
   const storeId=String(url.searchParams.get("workspaceId") || url.searchParams.get("storeId") || memberships[0]?.store_id || "");
   const member=memberships.find((x: any)=>x.store_id===storeId);
+  const systemRows=await rest("rpc/my_system_permissions",ctx.token,"POST",{});
+  const systemCodes=new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
   const hasPermission=!!member && (
     member.is_owner
     || (Array.isArray(member.permissions) && member.permissions.includes("inventory.manage"))
     || ctx.profile.is_developer
+    || systemCodes.has("system.admin.full")
   );
   if (!hasPermission) return fail("لا تملك صلاحية عرض تقرير مخزون هذا المتجر.",403);
   const [inventory,lowStock]=await Promise.all([
@@ -652,14 +655,18 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
     const ctx = await currentUser(req);
     if (!ctx) return fail("سجّل الدخول أولاً.",401);
     token = ctx.token;
-    const teams = await rest("rpc/list_my_store_workspaces",token,"POST",{});
+    const [teams,systemRows] = await Promise.all([
+      rest("rpc/list_my_store_workspaces",token,"POST",{}),
+      rest("rpc/my_system_permissions",token,"POST",{}),
+    ]);
+    const systemCodes=new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
+    const platformAdmin=!!ctx.profile.is_developer || systemCodes.has("system.admin.full");
     const selected = String(url.searchParams.get("storeId") || (Array.isArray(teams) ? teams[0]?.store_id : "") || "");
     const team = (Array.isArray(teams) ? teams : []).find((x: any)=>x.store_id===selected);
     const permitted = !!team && (
       team.is_owner
       || (Array.isArray(team.permissions) && (team.permissions.includes("products.manage") || team.permissions.includes("inventory.manage")))
-      || ctx.profile.is_developer
-      || ctx.profile.role==="admin"
+      || platformAdmin
     );
     if (!permitted) return fail("لا تملك صلاحية عرض منتجات هذا المتجر.",403);
     storeScope = selected;
@@ -796,15 +803,19 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
   if (!ctx) return fail("سجّل الدخول أولاً.",401);
   if (req.method === "POST") {
     const body = await bodyOf(req);
-    const memberships = await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    const [memberships,systemRows] = await Promise.all([
+      rest("rpc/list_my_store_workspaces",ctx.token,"POST",{}),
+      rest("rpc/my_system_permissions",ctx.token,"POST",{}),
+    ]);
     const teams = Array.isArray(memberships) ? memberships : [];
+    const systemCodes=new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
+    const platformAdmin=!!ctx.profile.is_developer || systemCodes.has("system.admin.full");
     const storeId = String(body.storeId || teams[0]?.store_id || "");
     const team = teams.find((x: any)=>x.store_id===storeId);
     if (!/^[0-9a-f-]{36}$/i.test(storeId) || !team || !(
       team.is_owner
       || (Array.isArray(team.permissions) && team.permissions.includes("products.manage"))
-      || ctx.profile.is_developer
-      || ctx.profile.role==="admin"
+      || platformAdmin
     )) return fail("لا تملك صلاحية إدارة منتجات هذا المتجر.",403);
 
     const dataUrls = Array.isArray(body.imageDataUrls) ? body.imageDataUrls.slice(0,3) : [];
