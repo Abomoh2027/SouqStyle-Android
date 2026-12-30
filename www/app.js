@@ -655,6 +655,7 @@
       </form></section>
       <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
       ${renderAddressBook()}
+      ${state.user.role==="merchant" && state.user.accountStatus==="active" && !state.user.primaryWorkspaceId?`<section class="panel"><h2>حساب التاجر معتمد</h2><p>أنشئ متجرك الآن لإضافة المنتجات وتكوين فريق العمل وإدارة الطلبات.</p><button class="btn" data-action="create-store">إنشاء المتجر</button></section>`:""}
       ${state.user.role==="customer" && state.user.accountStatus==="active"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. تبدأ فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
 
@@ -757,7 +758,7 @@
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
-      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select id="product-category" name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field"><label for="product-subcategory">التصنيف الفرعي</label><select id="product-subcategory" name="categorySlug">${PRODUCT_SUBCATEGORIES.clothes.map(([slug,label],index)=>`<option value="${esc(slug)}" ${index===0?"selected":""}>${esc(label)}</option>`).join("")}</select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
+      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select id="product-category" name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field"><label for="product-subcategory">التصنيف الفرعي</label><select id="product-subcategory" name="categorySlug">${PRODUCT_SUBCATEGORIES.clothes.map(([slug,label],index)=>`<option value="${esc(slug)}" ${index===0?"selected":""}>${esc(label)}</option>`).join("")}</select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="product-image-preview review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
       ${discrepancyPanel}
       ${renderTeamPanel()}
@@ -921,7 +922,7 @@
   }
 
   function renderProductImagePreviews(input) {
-    const container = input?.closest("form")?.querySelector("#product-image-preview");
+    const container = input?.closest("form")?.querySelector(".product-image-preview, #product-image-preview");
     if (!container) return;
     const images = Array.isArray(input._souqPreparedImages) ? input._souqPreparedImages : [];
     container.innerHTML = images.map((url, index) =>
@@ -1127,7 +1128,7 @@
         if (url) modal("معاينة صورة المنتج", '<div class="review-image-full"><img src="' + esc(url) + '" alt="صورة المنتج"></div><button class="btn" type="button" data-action="close-modal">إغلاق</button>');
       }
       else if (action === "remove-product-image") {
-        const input = document.getElementById("product-images-input");
+        const input = target.closest("form")?.querySelector('input[type="file"][name="productImages"]');
         const index = Number(target.dataset.index);
         if (input && Array.isArray(input._souqPreparedImages) && Number.isInteger(index)) {
           input._souqPreparedImages.splice(index, 1);
@@ -1214,6 +1215,32 @@
       else if (action === "retry-guest-cart") { const result = await mergeGuestCart(); await refreshCart(); render(); toast(result.failed ? `بقي ${result.failed} عنصر محفوظاً محلياً.` : `تم دمج ${result.merged} عنصر في سلة حسابك.`); }
       else if (action === "show-checkout") await showCheckout();
       else if (action === "request-store") showRequestStore();
+      else if (action === "create-store") showCreateStoreForm();
+      else if (action === "edit-store-product") {
+        const product=state.products.find(p=>p.id===target.dataset.productId);
+        if (!product) throw new Error("تعذر العثور على المنتج المطلوب تعديله.");
+        showProductEditor(product);
+      }
+      else if (action === "reload-team") { await loadSellerTeam(); render(); }
+      else if (action === "toggle-team-delegation") {
+        await api("/api/team",{method:"PATCH",body:{action:"delegation",storeId:state.user.primaryWorkspaceId,enabled:target.dataset.enabled==="true"}});
+        await loadSellerTeam(); render(); toast(target.dataset.enabled==="true"?"تم تفعيل تفويض الفريق.":"تم إيقاف تفويض الفريق.");
+      }
+      else if (action === "team-toggle") {
+        await api("/api/team",{method:"PATCH",body:{action:"active",memberId:target.dataset.memberId,isActive:target.dataset.active==="true"}});
+        await loadSellerTeam(); render(); toast("تم تحديث حالة عضو الفريق.");
+      }
+      else if (action === "team-edit-permissions") {
+        const member=(state.storeTeam||[]).find(m=>(m.id||m.member_id)===target.dataset.memberId);
+        if (!member) throw new Error("تعذر العثور على عضو الفريق.");
+        showTeamPermissions(member);
+      }
+      else if (action === "submit-payment-proof") {
+        const order=state.orders.find(o=>o.id===target.dataset.orderId);
+        if (!order) throw new Error("تعذر العثور على الطلب.");
+        showPaymentProof(order);
+      }
+      else if (action === "request-return") showReturnForm(target.dataset.orderId,target.dataset.itemId);
       else if (action === "open-store") {
         state.storeSlug = target.dataset.slug || "";
         state.category = "all";
@@ -1327,7 +1354,7 @@
   document.addEventListener("change", async (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
-    const isProductInput = input.id === "product-images-input";
+    const isProductInput = input.id === "product-images-input" || input.id === "edit-product-images-input";
     const isReviewInput = input.id === "review-images-input";
     if (!isProductInput && !isReviewInput) return;
 
