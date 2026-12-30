@@ -1,0 +1,38 @@
+import fs from "node:fs";
+import assert from "node:assert/strict";
+
+const api = fs.readFileSync("supabase/functions/souqstyle-api/index.ts", "utf8");
+
+const requiredRoutes = [
+  'path === "/api/auth"',
+  'path === "/api/profile"',
+  'path === "/api/profile/password"',
+  'path === "/api/profile/avatar"',
+  'path === "/api/products"',
+  'path === "/api/cart"',
+  'path === "/api/favorites"',
+  'path === "/api/notifications"',
+  'path === "/api/addresses"',
+  'path === "/api/orders"',
+  'path === "/api/payments"',
+  'path === "/api/returns"',
+  'path === "/api/team"',
+  'path === "/api/admin"',
+];
+for (const route of requiredRoutes) assert.ok(api.includes(route), `Missing API route: ${route}`);
+
+assert.match(api, /authFetch\("\/user",\s*"GET"/, "Protected requests must validate the Auth JWT");
+assert.match(api, /rpc\/my_system_permissions/, "System permissions must be resolved from the current user's grants");
+assert.match(api, /rpc\/add_cart_item/, "Cart writes must use the atomic RPC");
+assert.match(api, /rpc\/create_order_v2/, "Checkout must use the database order transaction");
+assert.match(api, /rpc\/save_store_product_v2/, "Product writes must use the store-scoped save RPC");
+assert.match(api, /rpc\/adjust_stock/, "Inventory changes must use the movement-ledger RPC");
+assert.match(api, /rpc\/review_account_request/, "Account reviews must use the guarded review RPC");
+assert.match(api, /rpc\/grant_system_permission/, "Platform permission grants must use the developer-only RPC");
+assert.match(api, /payment-proofs/, "Payment receipts must use private object storage");
+assert.match(api, /storage\/v1\/object\/sign/, "Private files must be accessed by signed URLs");
+assert.match(api, /private developer|is_developer|developer/, "Developer checks must remain explicit");
+assert.doesNotMatch(api, /SUPABASE_SERVICE_ROLE_KEY|service_role\s*[:=]/, "Client API must not embed or use a service-role secret");
+assert.doesNotMatch(api, /kmsvnkjethemjvwtafgp\.supabase\.co\/rest\/v1/, "Do not hardcode a direct database URL in client-facing code");
+
+console.log("KMSVN API route, auth, tenancy and privilege contract checks passed.");
