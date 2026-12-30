@@ -384,57 +384,82 @@ async function avatarRoute(req: Request): Promise<Response> {
 
 async function productCatalog(req: Request, url: URL): Promise<Response> {
   const id = url.searchParams.get("id") || "";
-  const productsQuery = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode&is_active=eq.true&is_deleted=eq.false&order=created_at.desc&limit=120"
+  const scope = url.searchParams.get("scope") || "public";
+  let token = "";
+  let storeScope = "";
+  if (scope === "store") {
+    const ctx = await currentUser(req);
+    if (!ctx) return fail("سجّل الدخول أولاً.",401);
+    token = ctx.token;
+    const teams = await rest("rpc/list_my_store_workspaces",token,"POST",{});
+    const selected = String(url.searchParams.get("storeId") || (Array.isArray(teams) ? teams[0]?.store_id : "") || "");
+    const team = (Array.isArray(teams) ? teams : []).find((x: any)=>x.store_id===selected);
+    const permitted = !!team && (
+      team.is_owner
+      || (Array.isArray(team.permissions) && (team.permissions.includes("products.manage") || team.permissions.includes("inventory.manage")))
+      || ctx.profile.is_developer
+      || ctx.profile.role==="admin"
+    );
+    if (!permitted) return fail("لا تملك صلاحية عرض منتجات هذا المتجر.",403);
+    storeScope = selected;
+  }
+  const filters = scope === "store"
+    ? "&store_id=eq." + encodeURIComponent(storeScope) + "&is_deleted=eq.false"
+    : "&is_active=eq.true&is_deleted=eq.false";
+  const productsQuery = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode&order=created_at.desc&limit=200"
+    + filters
     + (id ? "&id=eq." + encodeURIComponent(id) : "");
-  const products = await rest(productsQuery);
-  if (!Array.isArray(products) || !products.length) return id ? fail("المنتج غير موجود أو غير منشور.",404) : response({ products: [], stores: [], categories: [] });
+  const products = await rest(productsQuery,token);
+  if (!Array.isArray(products) || !products.length) return id ? fail("المنتج غير موجود أو غير متاح.",404) : response({ products: [], stores: [], categories: [] });
   const storeIds = [...new Set(products.map((p: any) => p.store_id).filter(Boolean))];
-  const categoryIds = [...new Set(products.map((p: any) => p.category_id).filter(Boolean))];
   const productIds = products.map((p: any) => p.id);
-  const [stores, categories, variants] = await Promise.all([
-    storeIds.length ? rest("stores?select=id,name,name_en,slug,city,is_active,is_deleted,owner_id&id=in.(" + storeIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false") : Promise.resolve([]),
-    rest("categories?select=id,parent_id,name,slug,sort_order,is_active,is_deleted&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc"),
-    productIds.length ? rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,is_active,is_deleted&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false") : Promise.resolve([]),
+  const [stores,categories,variants,images] = await Promise.all([
+    storeIds.length
+      ? rest("stores?select=id,name,name_en,slug,city,is_active,is_deleted,owner_id&id=in.(" + storeIds.join(",") + ")" + (scope==="store" ? "" : "&is_active=eq.true&is_deleted=eq.false"),token)
+      : Promise.resolve([]),
+    rest("categories?select=id,parent_id,name,slug,sort_order,is_active,is_deleted&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc",token),
+    productIds.length
+      ? rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,is_active,is_deleted&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token)
+      : Promise.resolve([]),
+    productIds.length
+      ? rest("product_images?select=product_id,url,alt,sort_order,is_primary&product_id=in.(" + productIds.join(",") + ")&order=sort_order.asc",token)
+      : Promise.resolve([]),
   ]);
   const storeMap = new Map((stores || []).map((s: any) => [s.id,s]));
-  const categoryMap = new Map((categories || []).map((c: any) => [c.id,c]));
-  const variantsByProduct = new Map<string, any[]>();
+  const categoryMap = new Map((categories || []).map((cat: any) => [cat.id,cat]));
+  const variantsByProduct = new Map<string,any[]>();
   for (const variant of (variants || [])) {
     const list = variantsByProduct.get(variant.product_id) || [];
     list.push(variant);
     variantsByProduct.set(variant.product_id,list);
   }
+  const imagesByProduct = new Map<string,any[]>();
+  for (const image of (images || [])) {
+    const list = imagesByProduct.get(image.product_id) || [];
+    list.push(image);
+    imagesByProduct.set(image.product_id,list);
+  }
   const normalized = products
-    .filter((p: any) => storeMap.has(p.store_id))
-    .map((p: any) => {
+    .filter((p: any)=>storeMap.has(p.store_id))
+    .map((p: any)=>{
       const store: any = storeMap.get(p.store_id);
       const category: any = categoryMap.get(p.category_id);
       const mainCategory: any = category?.parent_id ? categoryMap.get(category.parent_id) : category;
       const pv = variantsByProduct.get(p.id) || [];
+      const pi = imagesByProduct.get(p.id) || [];
+      const allImages = [...new Set([p.image_url,...pi.map((x: any)=>x.url)].filter(Boolean))];
       return {
-        id:p.id,
-        storeId:p.store_id,
-        title:p.name,
-        nameEn:p.name_en || "",
-        description:p.description || "",
-        descriptionEn:p.description_en || "",
-        brand:p.brand || "",
+        id:p.id,storeId:p.store_id,title:p.name,nameEn:p.name_en || "",
+        description:p.description || "",descriptionEn:p.description_en || "",brand:p.brand || "",
         category:mainCategory?.slug || category?.slug || "all",
-        categorySlug:category?.slug || "",
-        categoryName:category?.name || "منتجات متنوعة",
-        price:Number(p.price || 0),
-        oldPrice:p.compare_at_price === null ? null : Number(p.compare_at_price),
-        imageUrl:p.image_url || "",
-        stock:Number(p.stock || 0),
-        createdAt:p.created_at,
-        sku:p.sku || "",
-        barcode:p.barcode || "",
-        storeName:store.name || "",
-        storeNameEn:store.name_en || "",
-        variants:pv.map((v: any) => ({
-          id:v.id,
-          sizeLabel:v.size_code || "",
-          colorLabel:v.color_code || "",
+        categorySlug:category?.slug || "",categoryName:category?.name || "منتجات متنوعة",
+        price:Number(p.price || 0),oldPrice:p.compare_at_price === null ? null : Number(p.compare_at_price),
+        imageUrl:p.image_url || allImages[0] || "",images:allImages,
+        stock:Number(p.stock || 0),createdAt:p.created_at,isPublished:!!p.is_active,
+        sku:p.sku || "",barcode:p.barcode || "",
+        storeName:store.name || "",storeNameEn:store.name_en || "",
+        variants:pv.map((v: any)=>({
+          id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",
           stockQuantity:Number(v.stock || 0),
           priceOverride:v.price_override === null ? null : Number(v.price_override),
           sku:v.sku || "",
@@ -446,30 +471,25 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
   const main = String(url.searchParams.get("main") || "");
   const storeSlug = String(url.searchParams.get("store") || "");
   let result = normalized;
-  if (q) result = result.filter((p: any) => [p.title,p.nameEn,p.description,p.descriptionEn,p.brand,p.storeName,p.categoryName].join(" ").toLowerCase().includes(q));
-  if (sub) result = result.filter((p: any) => p.categorySlug === sub);
-  if (main && main !== "all") result = result.filter((p: any) => {
-    const category = String(p.category || "");
-    const value = category.toLowerCase();
+  if (q) result = result.filter((p: any)=>[p.title,p.nameEn,p.description,p.descriptionEn,p.brand,p.storeName,p.categoryName].join(" ").toLowerCase().includes(q));
+  if (sub) result = result.filter((p: any)=>p.categorySlug===sub);
+  if (main && main!=="all") result = result.filter((p: any)=>{
+    const value = String(p.category || "").toLowerCase();
     const map: Record<string,string[]> = {
-      clothes:["clothes","clothing","fashion"], shoes:["shoes","footwear"], bags:["bags","handbags"],
-      furnishings:["furnishings","furniture","home_furnishings"], home:["home","home_essentials","household"],
-      cosmetics:["cosmetics","beauty","perfumes"], accessories:["accessories","jewelry"],
+      clothes:["clothes","clothing","fashion"],shoes:["shoes","footwear"],bags:["bags","handbags"],
+      furnishings:["furnishings","furniture","home_furnishings"],home:["home","home_essentials","household"],
+      cosmetics:["cosmetics","beauty","perfumes"],accessories:["accessories","jewelry"],
     };
     return (map[main] || [main]).includes(value);
   });
-  if (storeSlug) {
-    const store = (stores || []).find((s: any) => s.slug === storeSlug);
-    result = store ? result.filter((p: any) => p.storeId === store.id) : [];
-  }
-  if (id) return response({ product: result[0] || null, reviews: [] });
-  const storeCards = (stores || []).map((s: any) => ({
+  if (storeSlug) result = result.filter((p: any)=>storeMap.get(p.storeId)?.slug===storeSlug);
+  if (id) return response({product:result[0] || null,reviews:[]});
+  const storeCards = (stores || []).map((s: any)=>({
     id:s.id,name:s.name,nameEn:s.name_en || "",slug:s.slug || "",city:s.city || "",
-    productCount:normalized.filter((p: any) => p.storeId===s.id).length,
+    productCount:normalized.filter((p: any)=>p.storeId===s.id).length,
   }));
-  return response({ products: result, stores: storeCards, categories });
+  return response({products:result,stores:storeCards,categories});
 }
-
 
 async function productsForIds(ids: string[], token: string): Promise<any[]> {
   if (!ids.length) return [];
