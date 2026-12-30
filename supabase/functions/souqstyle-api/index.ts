@@ -723,6 +723,26 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
     if (variants.some((v: any)=>!Number.isInteger(v.stock) || v.stock<0 || v.stock>100000)) {
       return fail("توجد كمية غير صحيحة في تركيبات المقاس واللون.",400);
     }
+    const preferredCategory = String(body.categorySlug || "").trim();
+    const categoryMap: Record<string,string> = {
+      clothes: "women",
+      shoes: "shoes",
+      bags: "bags",
+      cosmetics: "cosmetics",
+      accessories: "accessories",
+      furnishings: "",
+      home: "",
+    };
+    const fallbackCategory = categoryMap[String(body.category || "")] || "";
+    const categoryLookup = preferredCategory
+      ? await rest("categories?select=id,slug&slug=eq."+encodeURIComponent(preferredCategory)+"&is_active=eq.true&is_deleted=eq.false",ctx.token)
+      : [];
+    const fallbackLookup = (!Array.isArray(categoryLookup) || !categoryLookup.length) && fallbackCategory
+      ? await rest("categories?select=id,slug&slug=eq."+encodeURIComponent(fallbackCategory)+"&is_active=eq.true&is_deleted=eq.false",ctx.token)
+      : [];
+    const categoryId = (Array.isArray(categoryLookup) && categoryLookup[0]?.id)
+      || (Array.isArray(fallbackLookup) && fallbackLookup[0]?.id)
+      || null;
     const product = {
       id:body.id || undefined,
       store_id:storeId,
@@ -733,7 +753,7 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
       compare_at_price:body.oldPrice === undefined || body.oldPrice === "" ? null : Number(body.oldPrice),
       stock:variants.length ? variants.reduce((sum: number,v: any)=>sum+v.stock,0) : Number(body.stock || 0),
       image_url:imageUrls[0],
-      category:String(body.categorySlug || body.category || ""),
+      category_id:categoryId,
       is_active:body.isActive !== false,
     };
     if (!product.name || !Number.isFinite(product.price) || product.price<=0) return fail("اسم المنتج والسعر الصحيح مطلوبان.",400);
