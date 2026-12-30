@@ -2,14 +2,16 @@
 (() => {
   "use strict";
 
-  const API_BASE = "https://cceszlvajepbwfqfzphj.supabase.co/functions/v1/anqah-api";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3msNnZ2DL8QA73ckYZnQnQ_zggoKLzX";
+  const API_BASE = "https://kmsvnkjethemjvwtafgp.supabase.co/functions/v1/souqstyle-api";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_xN4_HPg5htM_4eRZ_LEf3w_wE1nACNy";
   const TOKEN_KEY = "souq-style-app-session";
+  const REFRESH_TOKEN_KEY = "souq-style-refresh-token";
   const LANG_KEY = "souq-style-language";
   const GUEST_CART_KEY = "souq-style-guest-cart";
 
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
+    refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY) || "",
     user: null,
     language: localStorage.getItem(LANG_KEY) || "ar",
     route: "home",
@@ -133,17 +135,34 @@
   }
 
   async function api(path, options = {}) {
-    const headers = { ...(options.headers || {}) };
-    headers.apikey = SUPABASE_PUBLISHABLE_KEY;
-    if (state.token) headers["x-anqah-token"] = state.token;
+    const headers = { ...(options.headers || {}), apikey: SUPABASE_PUBLISHABLE_KEY };
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
     if (options.body !== undefined && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
-    const response = await fetch(`${API_BASE}${path}`, {
-      method: options.method || "GET",
-      headers,
-      body: options.body === undefined ? undefined : (options.body instanceof FormData ? options.body : JSON.stringify(options.body)),
+    const send = async (targetPath, targetOptions, targetHeaders) => fetch(`${API_BASE}${targetPath}`, {
+      method: targetOptions.method || "GET",
+      headers: targetHeaders,
+      body: targetOptions.body === undefined ? undefined : (targetOptions.body instanceof FormData ? targetOptions.body : JSON.stringify(targetOptions.body)),
       cache: "no-store",
       credentials: "omit",
     });
+    let response = await send(path, options, headers);
+    if (response.status === 401 && state.refreshToken && !options.__retried) {
+      try {
+        const refreshHeaders = { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" };
+        const refreshedResponse = await send("/api/auth", {
+          method: "POST",
+          body: { action: "refresh", refreshToken: state.refreshToken },
+        }, refreshHeaders);
+        const refreshed = await refreshedResponse.json().catch(() => ({}));
+        if (refreshedResponse.ok && refreshed.token) {
+          setAuth(refreshed);
+          return api(path, { ...options, __retried: true });
+        }
+      } catch (refreshError) {
+        console.warn("Session refresh failed", refreshError);
+      }
+      clearAuth();
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(payload.error || payload.message || `HTTP ${response.status}`);
@@ -156,13 +175,17 @@
   function setAuth(payload) {
     state.user = payload?.user || null;
     state.token = payload?.token || state.token;
+    state.refreshToken = payload?.refreshToken || state.refreshToken;
     if (state.token) localStorage.setItem(TOKEN_KEY, state.token);
     else localStorage.removeItem(TOKEN_KEY);
+    if (state.refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, state.refreshToken);
+    else localStorage.removeItem(REFRESH_TOKEN_KEY);
     syncHeader();
   }
 
   function clearAuth() {
     state.token = "";
+    state.refreshToken = "";
     state.user = null;
     state.cart = [];
     state.orders = [];
@@ -171,6 +194,7 @@
     state.admin = null;
     state.addresses = [];
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
     syncHeader();
   }
 
@@ -180,16 +204,18 @@
     const map = {
       system_admin: "مدير المنصة", admin: "مدير المنصة", merchant: "تاجر",
       sales_manager: "مدير مبيعات", sales_employee: "موظف مبيعات",
-      marketing_manager: "مدير تسويق", marketing_employee: "موظف تسويق", customer: "عميل",
+      marketing_manager: "مدير تسويق", marketing_employee: "موظف تسويق",
+      customer_service_manager: "مدير خدمة العملاء", customer_service_employee: "موظف خدمة العملاء",
+      delivery_manager: "مدير التوصيل", delivery_employee: "موظف التوصيل", customer: "عميل",
     };
     return map[user.role] || user.role || "مستخدم";
   }
 
   function isDeveloper() { return !!(state.user?.isDeveloper || state.user?.role === "developer"); }
   function hasPlatformRole() { return !!state.user && (isDeveloper() || ["admin", "system_admin"].includes(state.user.role)); }
-  function canOpenSeller() { return !!state.user && (["merchant", "sales_manager", "sales_employee", "marketing_manager", "marketing_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
-  function canOpenAdmin() { return hasPlatformRole() || !!state.user?.permissions?.some((code) => code.startsWith("platform.")); }
-  function canModerateProductReviews() { return isDeveloper() || !!state.user?.permissions?.includes("products.moderate"); }
+  function canOpenSeller() { return !!state.user && (["merchant","sales_manager","sales_employee","marketing_manager","marketing_employee","customer_service_manager","customer_service_employee","delivery_manager","delivery_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
+  function canOpenAdmin() { return hasPlatformRole() || !!state.user?.systemPermissions?.some((code) => ["accounts.view","accounts.review","system.admin.full"].includes(code)); }
+  function canModerateProductReviews() { return isDeveloper(); }
   const PRODUCT_SUBCATEGORIES = {
     clothes: [
       ["women-dresses", "فساتين وملابس نسائية"],
@@ -286,7 +312,16 @@
   }
 
   async function loadSession() {
-    if (!state.token) return;
+    if (!state.token) {
+      if (state.refreshToken) {
+        try {
+          const data = await api("/api/auth", { method:"POST", body:{ action:"refresh", refreshToken:state.refreshToken } });
+          setAuth(data);
+          return;
+        } catch { clearAuth(); return; }
+      }
+      return;
+    }
     try {
       const data = await api("/api/auth");
       state.user = data.user || null;
@@ -297,15 +332,20 @@
     }
   }
 
-  async function loadProducts() {
+  async function loadProducts(scope = "public") {
     const query = new URLSearchParams();
-    if (state.category !== "all") query.set("main", state.category);
-    if (state.storeSlug) query.set("store", state.storeSlug);
-    if (state.search.trim()) query.set("q", state.search.trim().slice(0, 100));
-    if (state.subcategory) query.set("subcategory", state.subcategory);
+    if (scope === "store") {
+      query.set("scope","store");
+      if (state.user?.primaryWorkspaceId) query.set("storeId",state.user.primaryWorkspaceId);
+    } else {
+      if (state.category !== "all") query.set("main", state.category);
+      if (state.storeSlug) query.set("store", state.storeSlug);
+      if (state.search.trim()) query.set("q", state.search.trim().slice(0, 100));
+      if (state.subcategory) query.set("subcategory", state.subcategory);
+    }
     const data = await api(`/api/products${query.size ? `?${query.toString()}` : ""}`);
     state.products = Array.isArray(data.products) ? data.products : [];
-    state.stores = Array.isArray(data.stores) ? data.stores : [];
+    if (scope !== "store") state.stores = Array.isArray(data.stores) ? data.stores : [];
   }
 
   async function loadPrivateData() {
@@ -410,7 +450,7 @@
         await refreshOrders(false);
       } else if (route === "seller") {
         if (!state.user) return showLogin();
-        await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]);
+        await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies()]);
       } else if (route === "admin") {
         if (!state.user) return showLogin();
         state.admin = await api("/api/admin");
@@ -486,7 +526,7 @@
   function renderOrders(list, seller = false) {
     if (!list.length) return `<div class="empty-state"><div style="font-size:30px">▣</div><strong>لا توجد طلبات بعد</strong><p>${seller ? "ستظهر طلبات متجرك هنا عند استلام طلب جديد." : "ستظهر طلبات الشراء التي قمت بها هنا."}</p></div>`;
     const labels = { awaiting_confirmation:"قيد الانتظار", confirmed:"تم التأكيد", preparing:"جارٍ التجهيز", shipped:"تم الشحن", delivered:"تم التوصيل", cancelled:"ملغي" };
-    const nextStatus = { awaiting_confirmation:["confirmed","cancelled"], confirmed:["preparing","cancelled"], preparing:["shipped","cancelled"], shipped:["delivered"] };
+    const nextStatus = { awaiting_confirmation:["confirmed","cancelled"], confirmed:["shipped","cancelled"], shipped:["delivered"] };
     return list.map((order) => `<article class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>طلب ${esc(order.orderNumber || order.id)}</h3><span class="status-pill ${order.status==="delivered"?"ok":order.status==="cancelled"?"no":"pending"}">${esc(labels[order.status] || order.status)}</span></div><p>${dateLabel(order.createdAt)} · ${esc(order.city || "")} · ${money(order.total)}</p><p>${(order.items||[]).map((i)=>`${esc(i.title)} × ${Number(i.quantity||1)}`).join("، ")}</p>${seller && nextStatus[order.status]?.length ? `<div class="request-actions">${nextStatus[order.status].map(status=>`<button class="btn small ${status==="cancelled"?"danger":"soft"}" data-action="order-status" data-id="${esc(order.id)}" data-status="${status}">${esc(labels[status])}</button>`).join("")}</div>` : ""}</article>`).join("");
   }
 
@@ -599,7 +639,7 @@
     if (!data) return `<div class="empty-state"><strong>تعذر تحميل لوحة الإدارة</strong><button class="btn" data-action="reload-admin">إعادة المحاولة</button></div>`;
     const stats = data.stats || {};
     const requests = (data.requests || []).filter((r) => r.status === "pending");
-    const canReviewMerchants = isDeveloper() || state.user?.permissions?.includes("platform.merchants.approve");
+    const canReviewMerchants = isDeveloper() || state.user?.systemPermissions?.includes("accounts.review");
     const pendingRequests = requests.filter((r) => r.requestedRole === "merchant" ? canReviewMerchants : true);
     const platformCodes = (data.catalog || []).filter((p) => !p.delegable && (p.code.startsWith("platform.") || ["stores.view_all","orders.view_all","products.moderate"].includes(p.code)));
     const admins = (data.users || []).filter((u) => ["admin","system_admin"].includes(u.role));
@@ -1043,7 +1083,7 @@
           renderStatusError(error);
         }
       }
-      else if (action === "reload-seller") { await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]); render(); }
+      else if (action === "reload-seller") { await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies()]); render(); }
       else if (action === "reload-inventory-report") { await loadInventoryDiscrepancies(); render(); }
       else if (action === "reload-admin") { state.admin = await api("/api/admin"); await loadAdminReviews(); render(); }
       else if (action === "moderate-product-review") {
@@ -1288,7 +1328,7 @@
         const imageInput = form.querySelector("#product-images-input");
         const imageDataUrls = Array.isArray(imageInput?._souqPreparedImages) ? imageInput._souqPreparedImages : [];
         const created = await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, categoryName: categoryLabel, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
-        await loadProducts(); await refreshOrders(true);
+        await loadProducts("store"); await refreshOrders(true);
         const baseMessage = variants.length ? `تم حفظ المنتج و${variants.length} تركيبة مخزون بإجمالي ${totalStock} قطعة.` : "تم حفظ المنتج.";
         const imageMessage = Number(created.uploadedImageCount || 0) ? ` وتم رفع ${Number(created.uploadedImageCount)} صور من الهاتف.` : "";
         toast(baseMessage + imageMessage);
