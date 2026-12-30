@@ -331,7 +331,6 @@ async function profileRoute(req: Request): Promise<Response> {
     if (body.genderCode !== undefined) patch.gender_code = String(body.genderCode || "") || null;
     if (body.governorateCode !== undefined) patch.governorate_code = String(body.governorateCode || "") || null;
     if (!Object.keys(patch).length) return fail("لا توجد بيانات قابلة للتحديث.", 400);
-    patch.updated_at = new Date().toISOString();
     await rest("profiles?id=eq." + encodeURIComponent(ctx.auth.id), ctx.token, "PATCH", patch, "return=minimal");
     const fresh = await currentUser(new Request(req.url, { headers: { Authorization: "Bearer " + ctx.token } }));
     return response({ profile: fresh ? await userPayload(fresh) : null, updated: true });
@@ -385,7 +384,7 @@ async function avatarRoute(req: Request): Promise<Response> {
       new Blob([bytes], { type: mime }),
       mime,
     );
-    await rest("profiles?id=eq." + encodeURIComponent(ctx.auth.id), ctx.token, "PATCH", { avatar_url: path, updated_at: new Date().toISOString() }, "return=minimal");
+    await rest("profiles?id=eq." + encodeURIComponent(ctx.auth.id), ctx.token, "PATCH", { avatar_url: path }, "return=minimal");
     const url = await signedAvatar(path, ctx.token);
     return response({ ok: true, avatarUrl: url });
   } catch (error) {
