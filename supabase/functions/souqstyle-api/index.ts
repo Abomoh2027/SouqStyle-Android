@@ -621,7 +621,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
         material:p.material || "",tags:Array.isArray(p.tags)?p.tags:[],
         storeName:store.name || "",storeNameEn:store.name_en || "",
         variants:pv.map((v: any)=>({
-          id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",
+          id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",colorHex:v.color_hex || "",
           stockQuantity:Number(v.stock || 0),
           priceOverride:v.price_override === null ? null : Number(v.price_override),
           sku:v.sku || "",barcode:v.barcode || "",
@@ -719,6 +719,7 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
       id:v.id || undefined,
       size_code:String(v.sizeLabel || "").trim() || null,
       color_code:String(v.colorLabel || "").trim() || null,
+      color_hex:String(v.colorHex || "").trim() || null,
       stock:Number(v.stockQuantity ?? v.stock ?? 0),
       sku:String(v.sku || "").trim() || null,
       barcode:String(v.barcode || "").trim() || null,
@@ -1040,7 +1041,7 @@ async function productsForIds(ids: string[], token: string): Promise<any[]> {
   const [stores,categories,variants] = await Promise.all([
     storeIds.length ? rest("stores?select=id,name,name_en,slug,city&id=in.(" + storeIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token) : Promise.resolve([]),
     catIds.length ? rest("categories?select=id,parent_id,name,slug&id=in.(" + catIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token) : Promise.resolve([]),
-    rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,barcode&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token),
+    rest("product_variants?select=id,product_id,size_code,color_code,color_hex,stock,price_override,sku,barcode&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token),
   ]);
   const storeMap = new Map((stores || []).map((s: any) => [s.id,s]));
   const categoryMap = new Map((categories || []).map((x: any) => [x.id,x]));
@@ -1065,7 +1066,7 @@ async function productsForIds(ids: string[], token: string): Promise<any[]> {
       ageGroupCode:p.age_group_code || "",material:p.material || "",tags:Array.isArray(p.tags)?p.tags:[],
       lowStockThreshold:Number(p.low_stock_threshold ?? 3),
       variants:variantsForProduct.map((v: any) => ({
-        id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",
+        id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",colorHex:v.color_hex || "",
         stockQuantity:Number(v.stock || 0),priceOverride:v.price_override === null ? null : Number(v.price_override),
         sku:v.sku || "",barcode:v.barcode || "",
       })),
