@@ -31,7 +31,13 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Validate KMSVN API contract
+      - name: Check standalone Android client syntax
+        run: node --check www/app.js
+
+      - name: Validate existing client contract
+        run: node scripts/validate-client-contract.mjs
+
+      - name: Validate KMSVN API and client contract
         run: node scripts/validate-kmsvn-api-contract.mjs
 
       - name: Type-check KMSVN Edge Function
