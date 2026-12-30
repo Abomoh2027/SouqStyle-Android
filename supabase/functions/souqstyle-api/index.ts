@@ -578,7 +578,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
       : Promise.resolve([]),
     rest("categories?select=id,parent_id,name,slug,sort_order,is_active,is_deleted&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc",token),
     productIds.length
-      ? rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,barcode,is_active,is_deleted&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token)
+      ? rest("product_variants?select=id,product_id,size_code,color_code,color_hex,stock,price_override,sku,barcode,is_active,is_deleted&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token)
       : Promise.resolve([]),
     productIds.length
       ? rest("product_images?select=product_id,url,alt,sort_order,is_primary&product_id=in.(" + productIds.join(",") + ")&order=sort_order.asc",token)
