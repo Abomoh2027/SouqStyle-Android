@@ -484,7 +484,7 @@ async function storesRoute(req: Request): Promise<Response> {
     name,
     description:description || null,
     phone:phone || null,
-    seller_type_code:["individual","company","shop","brand"].includes(String(body.sellerTypeCode)) ? String(body.sellerTypeCode) : "individual",
+    seller_type_code:["individual","small","medium","large"].includes(String(body.sellerTypeCode)) ? String(body.sellerTypeCode) : "individual",
     governorate_code:governorateCode || null,
     address:address || city || null,
     currency_code:["YER","SAR","AED"].includes(String(body.currencyCode)) ? String(body.currencyCode) : "YER",
@@ -523,7 +523,7 @@ async function reviewsRoute(req: Request): Promise<Response> {
     if (!isValidUuid(productId) || !isValidUuid(orderId) || !Number.isInteger(rating) || rating<1 || rating>5 || comment.length<3) {
       return fail("أكمل المنتج والطلب وتقييم النجوم والتعليق.",400);
     }
-    const orders=await rest("orders?select=id,store_id,status& id=eq."+encodeURIComponent(orderId)+"&customer_id=eq."+encodeURIComponent(ctx.auth.id)+"&is_deleted=eq.false&limit=1".replace("& id=","&id="),ctx.token);
+    const orders=await rest("orders?select=id,store_id,status&id=eq."+encodeURIComponent(orderId)+"&customer_id=eq."+encodeURIComponent(ctx.auth.id)+"&is_deleted=eq.false&limit=1",ctx.token);
     const order=Array.isArray(orders)?orders[0]:null;
     if (!order || order.status!=="delivered") return fail("يمكنك تقييم المنتج بعد استلام الطلب فقط.",403);
     const lines=await rest("order_items?select=id,product_id,store_id&order_id=eq."+encodeURIComponent(orderId)+"&product_id=eq."+encodeURIComponent(productId),ctx.token);
@@ -801,19 +801,28 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
   }
   if (req.method==="GET") {
     const storeId = String(url.searchParams.get("storeId") || memberships[0]?.store_id || "");
+    if (!isValidUuid(storeId)) return fail("معرّف المتجر غير صحيح.",400);
     const team = memberships.find((x: any)=>x.store_id===storeId);
-    if (!team || !(team.is_owner || platformAdmin)) {
+    if (!(team?.is_owner || platformAdmin)) {
       return fail("إدارة واعتماد فريق المتجر متاحة لمالك المتجر أو الإدارة العليا المخولة.",403);
     }
-    const result = await rest("rpc/list_store_team",ctx.token,"POST",{p_store:storeId});
-    return response({team:Array.isArray(result)?result:[]});
+    const [result,storeRows] = await Promise.all([
+      rest("rpc/list_store_team",ctx.token,"POST",{p_store:storeId}),
+      rest("stores?select=id,delegation_enabled&id=eq."+encodeURIComponent(storeId)+"&is_deleted=eq.false",ctx.token),
+    ]);
+    const store = Array.isArray(storeRows)?storeRows[0]:null;
+    return response({
+      team:Array.isArray(result)?result:[],
+      delegationEnabled:!!store?.delegation_enabled,
+      storeId,
+    });
   }
   if (req.method==="POST") {
     const body = await bodyOf(req);
     const storeId = String(body.storeId || memberships[0]?.store_id || "");
     const team = memberships.find((x: any)=>x.store_id===storeId);
-    if (!team || !(team.is_owner || platformAdmin)) {
-      return fail("إضافة أعضاء الفريق متاحة لمالك المتجر أو المطور.",403);
+    if (!isValidUuid(storeId) || !(team?.is_owner || platformAdmin)) {
+      return fail("إضافة أعضاء الفريق متاحة لمالك المتجر أو مدير المنصة الكامل.",403);
     }
     const email = String(body.email || "").trim().toLowerCase();
     const role = String(body.memberRole || body.role || "");
