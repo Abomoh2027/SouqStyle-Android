@@ -120,7 +120,7 @@ async function currentUser(req: Request): Promise<{ auth: any; profile: any; tok
   if (!authUser?.id) return null;
   const rows = await rest(
     "profiles?id=eq." + encodeURIComponent(authUser.id)
-      + "&select=id,full_name,phone,avatar_url,role,is_verified,is_developer,status,email,email_verified,preferred_lang,preferred_theme,gender_code,governorate_code,created_at",
+      + "&select=id,full_name,phone,avatar_url,role,is_verified,is_developer,status,is_deleted,email,email_verified,preferred_lang,preferred_theme,gender_code,governorate_code,created_at",
     token,
   );
   const profile = Array.isArray(rows) ? rows[0] : null;
