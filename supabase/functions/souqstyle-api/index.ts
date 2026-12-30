@@ -676,10 +676,13 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
   if (!ctx) return fail("سجّل الدخول أولاً.",401);
   const teams = await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
   const memberships = Array.isArray(teams) ? teams : [];
+  const systemRows = await rest("rpc/my_system_permissions",ctx.token,"POST",{});
+  const systemCodes = new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
+  const platformAdmin = !!ctx.profile.is_developer || systemCodes.has("system.admin.full");
   if (req.method==="GET") {
     const storeId = String(url.searchParams.get("storeId") || memberships[0]?.store_id || "");
     const team = memberships.find((x: any)=>x.store_id===storeId);
-    if (!team || !(team.is_owner || ctx.profile.is_developer || (ctx.profile.role==="admin" && (ctx.profile.is_developer || (ctx.profile.is_developer===true))))) {
+    if (!team || !(team.is_owner || platformAdmin)) {
       return fail("إدارة واعتماد فريق المتجر متاحة لمالك المتجر أو الإدارة العليا المخولة.",403);
     }
     const result = await rest("rpc/list_store_team",ctx.token,"POST",{p_store:storeId});
@@ -689,7 +692,7 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
     const body = await bodyOf(req);
     const storeId = String(body.storeId || memberships[0]?.store_id || "");
     const team = memberships.find((x: any)=>x.store_id===storeId);
-    if (!team || !(team.is_owner || ctx.profile.is_developer || (ctx.profile.role==="admin" && String(ctx.profile.is_developer)==="true"))) {
+    if (!team || !(team.is_owner || platformAdmin)) {
       return fail("إضافة أعضاء الفريق متاحة لمالك المتجر أو المطور.",403);
     }
     const email = String(body.email || "").trim().toLowerCase();
@@ -732,7 +735,7 @@ async function adminRoute(req: Request): Promise<Response> {
 
   if (req.method==="GET") {
     if (!canReview && !canViewAccounts) return fail("لا تملك صلاحية الوصول إلى لوحة الإدارة.",403);
-    const [requestRows,userRows,permissionRows,grantRows] = await Promise.all([
+    const [requestRows,userRows,permissionRows,grantRows,storeRows,commissionRows] = await Promise.all([
       canReview
         ? rest("account_requests?select=id,full_name,email,phone,role,status,note,created_at,reviewed_by,reviewed_at&order=created_at.desc&limit=200",ctx.token)
         : Promise.resolve([]),
@@ -744,6 +747,12 @@ async function adminRoute(req: Request): Promise<Response> {
         : Promise.resolve([]),
       canManageSystemPermissions
         ? rest("system_user_permissions?select=user_id,permission_code,granted_by,created_at",ctx.token)
+        : Promise.resolve([]),
+      isPlatformAdmin
+        ? rest("rpc/list_platform_stores",ctx.token,"POST",{})
+        : Promise.resolve([]),
+      (isPlatformAdmin || permissions.has("commissions.report"))
+        ? rest("commission_ledger?select=gross,platform_fee,platform_net,status&limit=1000",ctx.token)
         : Promise.resolve([]),
     ]);
     const users=(userRows||[]).filter((x: any)=>!x.is_deleted).map((u: any)=>({
@@ -757,17 +766,45 @@ async function adminRoute(req: Request): Promise<Response> {
       reviewedAt:r.reviewed_at,
     }));
     const activeUsers=users.filter((u: any)=>u.status==="active").length;
+    const merchantCount=users.filter((u: any)=>u.rawRole==="merchant").length;
+    const customerCount=users.filter((u: any)=>u.rawRole==="customer").length;
+    const pendingMerchantCount=requests.filter((r: any)=>r.status==="pending" && r.requestedRole==="merchant").length;
+    const storeList=Array.isArray(storeRows)?storeRows:[];
+    const storeIds=storeList.map((s: any)=>s.store_id).filter(Boolean);
+    let productCounts: any[]=[];
+    let orderCounts: any[]=[];
+    if (isPlatformAdmin && storeIds.length) {
+      [productCounts,orderCounts]=await Promise.all([
+        rest("products?select=store_id,id&is_deleted=eq.false&store_id=in.("+storeIds.join(",")+")",ctx.token),
+        rest("orders?select=store_id,id&is_deleted=eq.false&store_id=in.("+storeIds.join(",")+")",ctx.token),
+      ]);
+    }
+    const workspaces=storeList.map((s: any)=>({
+      id:s.store_id,name:s.store_name,ownerName:s.owner_name || "",ownerEmail:s.owner_email || "",
+      city:"",status:s.is_active?"active":"inactive",productsCount:(productCounts||[]).filter((p: any)=>p.store_id===s.store_id).length,
+      ordersCount:(orderCounts||[]).filter((o: any)=>o.store_id===s.store_id).length,
+      isVerified:!!s.is_verified,delegationEnabled:!!s.delegation_enabled,trialDaysLeft:null,
+    }));
+    const commissionList=Array.isArray(commissionRows)?commissionRows:[];
+    const commissionTotals={
+      gross:commissionList.reduce((sum: number,x: any)=>sum+Number(x.gross||0),0),
+      due:commissionList.filter((x: any)=>x.status==="pending").reduce((sum: number,x: any)=>sum+Number(x.platform_net||0),0),
+      count:commissionList.length,
+      waivedCount:commissionList.filter((x: any)=>x.status==="waived").length,
+    };
     return response({
       stats:{
-        totalUsers:users.length,activeUsers,
-        pendingUsers:users.filter((u: any)=>u.status==="pending").length,
-        merchants:users.filter((u: any)=>u.rawRole==="merchant").length,
+        users:users.length,totalUsers:users.length,activeUsers,
+        customers:customerCount,merchants:merchantCount,
+        pendingMerchants:pendingMerchantCount,pendingUsers:users.filter((u: any)=>u.status==="pending").length,
         pendingRequests:requests.filter((r: any)=>r.status==="pending").length,
       },
-      users,requests,
+      users,requests,workspaces,commissionTotals,
       catalog:(permissionRows||[]).map((p: any)=>({
-        code:p.code,nameAr:p.name_ar,nameEn:p.name_en,
-        isActive:p.is_active,delegable:!["system.admin.full","system.permissions.manage"].includes(p.code),
+        code:p.code,nameAr:p.name_ar,titleAr:p.name_ar,nameEn:p.name_en,
+        isActive:p.is_active,
+        delegable:!["system.admin.full","system.permissions.manage"].includes(p.code),
+        platformGrantable:p.code==="system.admin.full",
       })),
       platformGrants:(grantRows||[]).map((g: any)=>({
         userId:g.user_id,permissionCode:g.permission_code,allowed:true,grantedBy:g.granted_by,createdAt:g.created_at,
@@ -810,8 +847,11 @@ async function adminRoute(req: Request): Promise<Response> {
       const email=String(ctx.auth.email || ctx.profile.email || "").trim().toLowerCase();
       const phone=String(body.phone || ctx.profile.phone || "").trim();
       if (!email || name.length<2) return fail("بيانات الحساب غير مكتملة.",400);
+      const storeName=String(body.storeName || "").trim();
+      const city=String(body.city || "").trim();
       await rest("account_requests",ctx.token,"POST",{
         full_name:name,email,phone:phone||null,role:"merchant",status:"pending",
+        note:[storeName?("اسم المتجر: "+storeName):"",city?("المدينة: "+city):""].filter(Boolean).join(" · ") || null,
       },"return=minimal");
       return response({ok:true});
     }
