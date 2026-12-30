@@ -213,6 +213,15 @@ contract are completed and verified. Do not change only the project URL in
 - Delivery staff read access to an order and its line items is restricted to
   orders containing an active shipment they are assigned to, using
   `private.can_view_shipment(shipment_id)`.
+
+- Added a private `avatars` Storage bucket (3 MiB, JPEG/PNG/WebP only).
+  Upload/update/delete require the authenticated user's UUID as the sole parent
+  folder; reads are available only to the owner or authorized platform staff.
+  The profile row already has `avatar_url` and its self-update policy preserves
+  protected role/developer/status fields.
+- Migration:
+  `supabase/kmsvn-migrations/20261230170000_add_private_profile_avatar_storage_v1.sql`.
+
 - The migration was mirrored in
   `supabase/kmsvn-migrations/20261230163935_align_store_team_roles_and_assigned_delivery_scope_v1.sql`
   on branch `migration/kmsvn-adoption`.
