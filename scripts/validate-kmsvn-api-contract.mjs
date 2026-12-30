@@ -35,4 +35,14 @@ assert.match(api, /private developer|is_developer|developer/, "Developer checks 
 assert.doesNotMatch(api, /SUPABASE_SERVICE_ROLE_KEY|service_role\s*[:=]/, "Client API must not embed or use a service-role secret");
 assert.doesNotMatch(api, /kmsvnkjethemjvwtafgp\.supabase\.co\/rest\/v1/, "Do not hardcode a direct database URL in client-facing code");
 
-console.log("KMSVN API route, auth, tenancy and privilege contract checks passed.");
+
+const client = fs.readFileSync("www/app.js", "utf8");
+assert.match(client, /kmsvnkjethemjvwtafgp\\.supabase\\.co\\/functions\\/v1\\/souqstyle-api/, "Android client must target the KMSVN API");
+assert.match(client, /Authorization = `Bearer \\${state.token}`/, "Android client must send Supabase bearer tokens");
+assert.match(client, /REFRESH_TOKEN_KEY/, "Android client must persist the refresh token");
+assert.match(client, /id="profile-form"/, "Account page must expose profile editing");
+assert.match(client, /id="avatar-form"/, "Account page must expose private avatar uploads");
+assert.match(client, /id="password-form"/, "Account page must expose password changes");
+assert.match(client, /requiresEmailVerification/, "Signup must handle the email verification step");
+
+console.log("KMSVN API and Android client contract checks passed.");
