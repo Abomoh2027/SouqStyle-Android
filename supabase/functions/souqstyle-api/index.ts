@@ -393,7 +393,52 @@ async function avatarRoute(req: Request): Promise<Response> {
   }
 }
 
+
+async function inventoryReportRoute(req: Request,url: URL): Promise<Response> {
+  const ctx=await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  const teams=await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+  const memberships=Array.isArray(teams)?teams:[];
+  const storeId=String(url.searchParams.get("workspaceId") || url.searchParams.get("storeId") || memberships[0]?.store_id || "");
+  const member=memberships.find((x: any)=>x.store_id===storeId);
+  const hasPermission=!!member && (
+    member.is_owner
+    || (Array.isArray(member.permissions) && member.permissions.includes("inventory.manage"))
+    || ctx.profile.is_developer
+  );
+  if (!hasPermission) return fail("لا تملك صلاحية عرض تقرير مخزون هذا المتجر.",403);
+  const [inventory,lowStock]=await Promise.all([
+    rest("rpc/get_store_inventory",ctx.token,"POST",{p_store:storeId}),
+    rest("rpc/get_store_low_stock",ctx.token,"POST",{p_store:storeId,p_limit:50}),
+  ]);
+  const rows=Array.isArray(inventory)?inventory:[];
+  const discrepancies=rows.map((product: any)=>{
+    const variants=Array.isArray(product.variants)?product.variants:[];
+    const activeVariants=variants.filter((v: any)=>v.is_active!==false);
+    if (!activeVariants.length) return null;
+    const variantStock=activeVariants.reduce((sum: number,v: any)=>sum+Number(v.stock||0),0);
+    const catalogStock=Number(product.stock||0);
+    if (variantStock===catalogStock) return null;
+    return {
+      product_id:product.product_id,
+      product_name:product.name,
+      variant_label:activeVariants.map((v: any)=>[v.size_code,v.color_code].filter(Boolean).join(" / ")).filter(Boolean).join("، "),
+      catalog_stock:catalogStock,
+      branch_stock:variantStock,
+    };
+  }).filter(Boolean);
+  return response({
+    discrepancies,
+    lowStock:(Array.isArray(lowStock)?lowStock:[]).map((x: any)=>({
+      productId:x.product_id,name:x.product_name,stock:Number(x.stock||0),threshold:Number(x.low_stock_threshold||0),
+    })),
+    productCount:rows.length,
+    variantProducts:rows.filter((x: any)=>Array.isArray(x.variants)&&x.variants.some((v: any)=>v.is_active!==false)).length,
+  });
+}
+
 async function productCatalog(req: Request, url: URL): Promise<Response> {
+  if (url.searchParams.get("inventoryReport")==="1") return await inventoryReportRoute(req,url);
   const id = url.searchParams.get("id") || "";
   const scope = url.searchParams.get("scope") || "public";
   let token = "";
@@ -634,8 +679,8 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
   if (req.method==="GET") {
     const storeId = String(url.searchParams.get("storeId") || memberships[0]?.store_id || "");
     const team = memberships.find((x: any)=>x.store_id===storeId);
-    if (!team || !(team.is_owner || (team.permissions||[]).includes("team.manage") || ctx.profile.is_developer || ctx.profile.role==="admin")) {
-      return fail("لا تملك صلاحية الاطلاع على فريق هذا المتجر.",403);
+    if (!team || !(team.is_owner || ctx.profile.is_developer || (ctx.profile.role==="admin" && (ctx.profile.is_developer || (ctx.profile.is_developer===true))))) {
+      return fail("إدارة واعتماد فريق المتجر متاحة لمالك المتجر أو الإدارة العليا المخولة.",403);
     }
     const result = await rest("rpc/list_store_team",ctx.token,"POST",{p_store:storeId});
     return response({team:Array.isArray(result)?result:[]});
@@ -644,8 +689,8 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
     const body = await bodyOf(req);
     const storeId = String(body.storeId || memberships[0]?.store_id || "");
     const team = memberships.find((x: any)=>x.store_id===storeId);
-    if (!team || !(team.is_owner || ctx.profile.is_developer || ctx.profile.role==="admin")) {
-      return fail("إضافة أعضاء الفريق متاحة لمالك المتجر أو الإدارة المخولة.",403);
+    if (!team || !(team.is_owner || ctx.profile.is_developer || (ctx.profile.role==="admin" && String(ctx.profile.is_developer)==="true"))) {
+      return fail("إضافة أعضاء الفريق متاحة لمالك المتجر أو المطور.",403);
     }
     const email = String(body.email || "").trim().toLowerCase();
     const role = String(body.memberRole || body.role || "");
