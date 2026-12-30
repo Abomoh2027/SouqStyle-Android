@@ -228,6 +228,17 @@ contract are completed and verified. Do not change only the project URL in
 - The migration was guarded so it aborts if existing active memberships use
   one of the revised roles; no existing active store membership was rewritten.
 
+
+- Added the primary developer email to the trusted `developer_emails` allowlist.
+  The account is not created in Auth yet. When that address is registered in the
+  KMSVN Auth project and its email is actually verified, the profile trigger
+  grants `admin` + `is_developer=true` + `active`; if the email is changed
+  away from the allowlisted address, the developer flags are revoked.
+- Removed the old global Auth auto-confirm trigger. New accounts must complete
+  the configured email-verification flow before normal password sign-in.
+- Developer provisioning migration:
+  `supabase/kmsvn-migrations/20261230171500_secure_allowlisted_developer_bootstrap_and_email_confirmation_v1.sql`.
+
 ### Remaining cutover requirements
 
 1. Design and deploy an API compatible with the KMSVN schema and its existing
