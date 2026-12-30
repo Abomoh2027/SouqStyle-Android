@@ -1,0 +1,38 @@
+name: Validate KMSVN API
+
+on:
+  push:
+    branches:
+      - migration/kmsvn-adoption
+    paths:
+      - 'supabase/functions/souqstyle-api/**'
+      - 'supabase/kmsvn-migrations/**'
+      - 'scripts/validate-kmsvn-api-contract.mjs'
+      - '.github/workflows/kmsvn-api-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Validate KMSVN API contract
+        run: node scripts/validate-kmsvn-api-contract.mjs
+
+      - name: Type-check KMSVN Edge Function
+        run: deno check supabase/functions/souqstyle-api/index.ts
