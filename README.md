@@ -4,7 +4,7 @@
 
 **آخر تحديث: 30 ديسمبر 2026**
 
-قاعدة الإنتاج المستهدفة والمعتمدة هي **Supabase project `kmsvnkjethemjvwtafgp`**، وواجهة التطبيق على فرع `migration/kmsvn-adoption` تتصل بخدمة `souqstyle-api` المنشورة في هذا المشروع بالإصدار **5**.
+قاعدة الإنتاج المستهدفة والمعتمدة هي **Supabase project `kmsvnkjethemjvwtafgp`**، وواجهة التطبيق على فرع `migration/kmsvn-adoption` تتصل بخدمة `souqstyle-api` المنشورة في هذا المشروع بالإصدار **6**.
 
 - معرّف Android: `com.souqstyle.marketplace`.
 - واجهة Android المحلية داخل `www/` ومبنية باستخدام Capacitor.
@@ -210,7 +210,7 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 
 The selected target production database is `kmsvnkjethemjvwtafgp`
 (`https://kmsvnkjethemjvwtafgp.supabase.co`). The migration branch client now
-uses the KMSVN-native `souqstyle-api` (deployed version 5) and the target
+uses the KMSVN-native `souqstyle-api` (deployed version 6) and the target
 project's Auth/RLS model. The public Build 57 APK on `main` still uses the
 previous `cceszlvajepbwfqfzphj` backend until this branch passes cloud and
 permission tests and is merged. Do not replace only the API URL; the auth
