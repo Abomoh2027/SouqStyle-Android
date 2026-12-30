@@ -739,6 +739,7 @@
       '<div class="field full"><label>رابط الصورة الرئيسية الحالية</label><input name="imageUrl" type="url" value="' + esc(product.imageUrl || "") + '" placeholder="https://..."></div>' +
       '<div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">' + esc(variantsText) + '</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري | باركود اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>' +
       '<div class="field full"><label>الوصف</label><textarea name="description" rows="4">' + esc(product.description || "") + '</textarea></div>' +
+      '<div class="field full"><label>الوصف بالإنجليزية (اختياري)</label><textarea name="descriptionEn" rows="3">' + esc(product.descriptionEn || "") + '</textarea></div>' +
       '<div class="field full"><button class="btn" type="submit">حفظ تعديلات المنتج</button></div>' +
       '</form>';
     modal("تعديل المنتج", html);
