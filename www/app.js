@@ -362,9 +362,11 @@
         api("/api/team?permissions=1"),
       ]);
       state.storeTeam=team.team || [];
+      state.storeDelegationEnabled=!!team.delegationEnabled;
       state.teamPermissions=permissions.permissions || [];
     } catch (error) {
       state.storeTeam=[];
+      state.storeDelegationEnabled=false;
       state.teamPermissions=[];
       state.teamLoadError=error.message || "تعذر تحميل فريق المتجر";
     }
@@ -692,7 +694,7 @@
     const platformAdmin=isDeveloper() || state.user?.systemPermissions?.includes("system.admin.full");
     const isOwner=!!access?.isOwner;
     if (!storeId || (!isOwner && !platformAdmin)) return "";
-    const delegationEnabled=!!state.storeTeam?.[0]?.delegation_enabled;
+    const delegationEnabled=!!state.storeDelegationEnabled;
     const roles=[
       ["sales_manager","مدير المبيعات"],["sales_staff","موظف المبيعات"],
       ["marketing_manager","مدير التسويق"],["marketing_staff","موظف التسويق"],
@@ -1073,7 +1075,7 @@
   }
 
   function showCreateStoreForm() {
-    modal("إنشاء متجرك", `<p class="muted">يجب أن يكون حساب التاجر معتمداً ونشطاً. ستُنشأ عضوية مالك المتجر والفرع الرئيسي تلقائياً، وتبدأ التجربة وفق إعدادات المنصة.</p><form id="store-create-form" class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="name" required minlength="2" maxlength="120"></div><div class="field"><label>رقم هاتف المتجر</label><input name="phone" type="tel" value="${esc(state.user?.phone||"")}" maxlength="24"></div><div class="field"><label>المدينة</label><input name="city" required maxlength="80"></div><div class="field full"><label>العنوان</label><input name="address" maxlength="300"></div><div class="field"><label>العملة الأساسية</label><select name="currencyCode"><option value="YER">ريال يمني</option><option value="SAR">ريال سعودي</option><option value="AED">درهم إماراتي</option></select></div><div class="field"><label>نوع المتجر</label><select name="sellerTypeCode"><option value="individual">فردي</option><option value="company">شركة</option><option value="shop">محل تجاري</option><option value="brand">علامة تجارية</option></select></div><div class="field full"><label>وصف المتجر (اختياري)</label><textarea name="description" maxlength="1000"></textarea></div><div class="field full"><button class="btn" type="submit">إنشاء المتجر</button></div></form>`);
+    modal("إنشاء متجرك", `<p class="muted">يجب أن يكون حساب التاجر معتمداً ونشطاً. ستُنشأ عضوية مالك المتجر والفرع الرئيسي تلقائياً، وتبدأ التجربة وفق إعدادات المنصة.</p><form id="store-create-form" class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="name" required minlength="2" maxlength="120"></div><div class="field"><label>رقم هاتف المتجر</label><input name="phone" type="tel" value="${esc(state.user?.phone||"")}" maxlength="24"></div><div class="field"><label>المدينة</label><input name="city" required maxlength="80"></div><div class="field full"><label>العنوان</label><input name="address" maxlength="300"></div><div class="field"><label>العملة الأساسية</label><select name="currencyCode"><option value="YER">ريال يمني</option><option value="SAR">ريال سعودي</option><option value="AED">درهم إماراتي</option></select></div><div class="field"><label>نوع المتجر</label><select name="sellerTypeCode"><option value="individual">فردي</option><option value="small">متجر صغير</option><option value="medium">متجر متوسط</option><option value="large">متجر كبير</option></select></div><div class="field full"><label>وصف المتجر (اختياري)</label><textarea name="description" maxlength="1000"></textarea></div><div class="field full"><button class="btn" type="submit">إنشاء المتجر</button></div></form>`);
   }
 
   function showTeamPermissions(member) {
