@@ -642,7 +642,20 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
     return (map[main] || [main]).includes(value);
   });
   if (storeSlug) result = result.filter((p: any)=>storeMap.get(p.storeId)?.slug===storeSlug);
-  if (id) return response({product:result[0] || null,reviews:[]});
+  if (id) {
+    const reviewRows = await rest("reviews?select=id,product_id,customer_id,rating,comment,created_at&product_id=eq." + encodeURIComponent(id) + "&is_deleted=eq.false&order=created_at.desc&limit=100");
+    const reviews = (reviewRows || []).map((r: any)=>({
+      id:r.id,productId:r.product_id,userId:r.customer_id,userName:"عميل",
+      rating:Number(r.rating || 0),comment:r.comment || "",createdAt:r.created_at,
+      images:[],canReport:false,
+    }));
+    const ratings=reviews.map((x: any)=>x.rating).filter((x: number)=>x>0);
+    if (result[0]) {
+      result[0].reviewCount=reviews.length;
+      result[0].rating=ratings.length ? Number((ratings.reduce((sum: number,x: number)=>sum+x,0)/ratings.length).toFixed(1)) : 0;
+    }
+    return response({product:result[0] || null,reviews});
+  }
   const storeCards = (stores || []).map((s: any)=>({
     id:s.id,name:s.name,nameEn:s.name_en || "",slug:s.slug || "",city:s.city || "",
     productCount:normalized.filter((p: any)=>p.storeId===s.id).length,
@@ -1251,13 +1264,22 @@ async function returnsRoute(req: Request): Promise<Response> {
   const ctx=await currentUser(req);
   if (!ctx) return fail("سجّل الدخول أولاً.",401);
   if (req.method==="GET") {
-    const rows=await rest("order_returns?select=id,order_id,order_item_id,customer_id,reason_code,details,quantity,status,refund_amount,handled_by,created_at,updated_at&is_deleted=eq.false&order=created_at.desc&limit=100",ctx.token);
-    return response({returns:(rows||[]).map((r: any)=>({
-      id:r.id,orderId:r.order_id,orderItemId:r.order_item_id,customerId:r.customer_id,
-      reasonCode:r.reason_code,details:r.details || "",quantity:Number(r.quantity||1),
-      status:r.status,refundAmount:Number(r.refund_amount||0),handledBy:r.handled_by,
-      createdAt:r.created_at,updatedAt:r.updated_at,
-    }))});
+    const url=new URL(req.url);
+    const [rows,reasons]=await Promise.all([
+      rest("order_returns?select=id,order_id,order_item_id,customer_id,reason_code,details,quantity,status,refund_amount,handled_by,created_at,updated_at&is_deleted=eq.false&order=created_at.desc&limit=100",ctx.token),
+      url.searchParams.get("catalog")==="1"
+        ? rest("ref_return_reasons?select=code,name_ar,name_en&is_active=eq.true&is_deleted=eq.false&order=code",ctx.token)
+        : Promise.resolve([]),
+    ]);
+    return response({
+      returns:(rows||[]).map((r: any)=>({
+        id:r.id,orderId:r.order_id,orderItemId:r.order_item_id,customerId:r.customer_id,
+        reasonCode:r.reason_code,details:r.details || "",quantity:Number(r.quantity||1),
+        status:r.status,refundAmount:Number(r.refund_amount||0),handledBy:r.handled_by,
+        createdAt:r.created_at,updatedAt:r.updated_at,
+      })),
+      reasons:(reasons||[]).map((r: any)=>({code:r.code,nameAr:r.name_ar,nameEn:r.name_en || ""})),
+    });
   }
   if (req.method==="POST") {
     const body=await bodyOf(req);
@@ -1365,14 +1387,27 @@ async function ordersRoute(req: Request, url: URL): Promise<Response> {
     const phone = String(body.phone || "").trim();
     if (address.length<5 || phone.length<8) return fail("أدخل عنوان التوصيل ورقم الهاتف بشكل صحيح.",400);
     const payment = String(body.paymentMethod || "cash_on_delivery");
+    const shipping = String(body.shippingMethod || "standard");
+    const [paymentRows,shippingRows] = await Promise.all([
+      rest("ref_payment_methods?select=code&code=eq."+encodeURIComponent(payment)+"&is_active=eq.true&is_deleted=eq.false"),
+      rest("ref_shipping_methods?select=code&code=eq."+encodeURIComponent(shipping)+"&is_active=eq.true&is_deleted=eq.false"),
+    ]);
+    if (!Array.isArray(paymentRows) || !paymentRows.length) return fail("طريقة الدفع المختارة غير مفعّلة حالياً.",400);
+    if (!Array.isArray(shippingRows) || !shippingRows.length) return fail("طريقة التوصيل المختارة غير مفعّلة حالياً.",400);
     const result = await rest("rpc/create_order_v2",ctx.token,"POST",{
       p_items:items,p_address_id:null,p_address:address,p_phone:phone,
       p_notes:String(body.customerNote || ""),p_payment_method:payment,
-      p_shipping_method:String(body.shippingMethod || "standard"),p_coupon_code:null,
+      p_shipping_method:shipping,p_coupon_code:null,
     });
     await rest("cart_items?user_id=eq." + encodeURIComponent(ctx.auth.id),ctx.token,"DELETE",undefined,"return=minimal");
     const created = Array.isArray(result) ? result : result ? [result] : [];
-    return response({orders:created.map((x: any)=>orderView(x,[]))},201);
+    const ids=created.map((x: any)=>x.id).filter(Boolean);
+    const paymentRows=ids.length
+      ? await rest("payments?select=id,order_id,payment_method,amount,status,reference_no,proof_url,paid_at&order_id=in.("+ids.join(",")+")&is_deleted=eq.false",ctx.token)
+      : [];
+    return response({orders:created.map((x: any)=>orderView(
+      x,[],(paymentRows||[]).find((p: any)=>p.order_id===x.id) || null
+    ))},201);
   }
   if (req.method === "PATCH") {
     const body = await bodyOf(req);
