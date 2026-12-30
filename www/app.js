@@ -30,6 +30,7 @@
     admin: null,
     adminReviews: null,
     storeTeam: [],
+    storeDelegationEnabled: false,
     teamPermissions: [],
     checkoutOptions: null,
     paymentProofQueue: [],
@@ -355,7 +356,7 @@
   }
 
   async function loadSellerTeam() {
-    if (!state.user?.primaryWorkspaceId) { state.storeTeam=[]; return; }
+    if (!state.user?.primaryWorkspaceId) { state.storeTeam=[]; state.storeDelegationEnabled=false; return; }
     try {
       const [team,permissions]=await Promise.all([
         api("/api/team?storeId="+encodeURIComponent(state.user.primaryWorkspaceId)),
@@ -968,26 +969,41 @@
 
   function renderReviewSection(product) {
     const items = state.productReviews.length
-      ? state.productReviews.slice(0, 5).map((review) => {
-          const reportButton = state.user && review.canReport
-            ? '<button class="text-link small" type="button" data-action="report-review" data-id="' + esc(review.id) + '">الإبلاغ عن التقييم</button>'
-            : "";
-          const photos = Array.isArray(review.images) ? review.images.slice(0, 3).map((url, index) =>
-            '<button class="review-photo-button" type="button" data-action="preview-review-image" data-url="' + esc(url) + '" aria-label="معاينة صورة التقييم ' + (index + 1) + '"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم" loading="lazy"></button>'
+      ? state.productReviews.slice(0,5).map(review => {
+          const photos = Array.isArray(review.images) ? review.images.slice(0,3).map((url,index) =>
+            '<button class="review-photo-button" type="button" data-action="preview-review-image" data-url="' + esc(url) + '" aria-label="معاينة صورة التقييم ' + (index+1) + '"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم" loading="lazy"></button>'
           ).join("") : "";
           const gallery = photos ? '<div class="review-image-gallery">' + photos + '</div>' : "";
-          return '<article class="review-item"><strong>' + esc(review.userName || "عميل") + '</strong> <span class="review-stars">' + "★".repeat(Number(review.rating || 0)) + '</span><p>' + esc(review.comment || "") + '</p>' + gallery + reportButton + '</article>';
+          return '<article class="review-item"><strong>' + esc(review.userName || "عميل") + '</strong> <span class="review-stars">' +
+            "★".repeat(Number(review.rating || 0)) + '</span><p>' + esc(review.comment || "") + '</p>' + gallery + '</article>';
         }).join("")
       : "<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>";
-    const form = state.user
-      ? '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '"><div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div><div class="field full"><label>صور توضح تجربتك (اختياري)</label><input id="review-images-input" name="reviewImages" type="file" accept="image/*" multiple><small class="muted">حتى 3 صور. تُضغط الصور تلقائياً قبل رفعها إلى التخزين الآمن.</small><div id="review-image-preview" class="review-upload-preview"></div></div><div class="field full"><button class="btn" type="submit">إرسال التقييم للمراجعة</button></div></form></div>'
-      : '<div class="review-submit"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class="btn soft small" type="button" data-action="review-login">تسجيل الدخول</button></div>';
+    const eligibleOrders = (state.orders || []).filter(order =>
+      order.status === "delivered" && (order.items || []).some(item => item.productId === product.id)
+    );
+    let form = "";
+    if (!state.user) {
+      form = '<div class="review-submit"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class="btn soft small" type="button" data-action="review-login">تسجيل الدخول</button></div>';
+    } else if (eligibleOrders.length) {
+      const orderOptions = eligibleOrders.map(order =>
+        '<option value="' + esc(order.id) + '">' + esc(order.orderNumber || order.id) + ' · ' + dateLabel(order.createdAt) + '</option>'
+      ).join("");
+      form = '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">لا يمكن تقييم المنتج إلا بعد استلام طلب يحتوي عليه. سيظهر التقييم بعد فحصه.</p>' +
+        '<form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '">' +
+        '<div class="field full"><label>الطلب الذي استلمت فيه المنتج</label><select name="orderId" required>' + orderOptions + '</select></div>' +
+        '<div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div>' +
+        '<div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div>' +
+        '<div class="field full"><button class="btn" type="submit">إرسال التقييم</button></div></form></div>';
+    } else {
+      form = '<div class="review-submit"><p class="muted">يمكنك إضافة تقييم بعد استلام هذا المنتج ضمن أحد طلباتك.</p></div>';
+    }
     return '<section class="panel" style="margin-top:18px"><h3>تقييمات العملاء</h3>' + items + form + '</section>';
   }
 
   async function showProduct(id) {
     try {
       const data = await api(`/api/products?id=${encodeURIComponent(id)}`);
+      if (state.user) await refreshOrders(false);
       state.product = data.product;
       state.productReviews = data.reviews || [];
       const p = state.product;
@@ -1451,15 +1467,13 @@
           method: "POST",
           body: {
             productId: String(values.productId || ""),
+            orderId: String(values.orderId || ""),
             rating: Number(values.rating || 0),
             comment: String(values.comment || "").trim(),
-            images: Array.isArray(form.querySelector("#review-images-input")?._souqPreparedImages)
-              ? form.querySelector("#review-images-input")._souqPreparedImages
-              : [],
           },
         });
-        modal("تم استلام تقييمك", "<div class=\"success-box\">" + esc(result.message || "تم استلام تقييمك وسيظهر بعد مراجعته واعتماده.") + "</div><p class=\"muted\">لن يظهر التقييم للزوار قبل اعتماده.</p><button class=\"btn\" type=\"button\" data-action=\"close-modal\">إغلاق</button>");
-        toast(result.message || "تم إرسال التقييم للمراجعة.");
+        toast(result.message || "تم إرسال التقييم.");
+        if (state.product?.id) await showProduct(state.product.id);
       }
       else if (form.id === "search-form") {
         state.search = document.getElementById("global-search").value || "";
