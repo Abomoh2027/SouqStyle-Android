@@ -8,6 +8,7 @@ on:
       - 'supabase/functions/souqstyle-api/**'
       - 'supabase/kmsvn-migrations/**'
       - 'scripts/validate-kmsvn-api-contract.mjs'
+      - 'www/app.js'
       - '.github/workflows/kmsvn-api-check.yml'
   workflow_dispatch:
 
