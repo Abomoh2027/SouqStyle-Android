@@ -76,6 +76,10 @@ assert.ok(api.includes("3 * 1024 * 1024") && api.includes("validImageBytes"),
   "Profile image upload must validate both size and binary signature.");
 assert.ok(api.includes('"/object/avatars/"') && api.includes("ctx.auth.id + \"/\""),
   "Avatar objects must be stored under the authenticated user's UUID.");
+assert.ok(api.includes('previousPath.startsWith(ctx.auth.id + "/")')
+  && api.includes('previousPath.split("/").length === 2')
+  && api.includes('"DELETE"'),
+  "Replacing a profile avatar must only clean up the previous file in the same user's folder.");
 assert.ok(api.includes("patch.full_name") && api.includes("patch.phone") && api.includes("patch.preferred_lang"),
   "Self-service profile fields must be supported.");
 assert.ok(!/patch\.(role|is_developer|is_verified|status|is_deleted)\s*=/.test(api),
