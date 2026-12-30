@@ -111,6 +111,18 @@ async function signedAvatar(path: unknown, token: string): Promise<string> {
   }
 }
 
+async function signedStorage(bucket: string, path: string, token: string, expiresIn = 3600): Promise<string> {
+  const signed = await storageFetch(
+    "/object/sign/" + encodeURIComponent(bucket) + "/" + path.split("/").map(encodeURIComponent).join("/"),
+    token,
+    "POST",
+    JSON.stringify({expiresIn}),
+    "application/json",
+  );
+  const value = signed.signedURL || signed.signedUrl || "";
+  return value ? (value.startsWith("http") ? value : BASE + "/storage/v1" + (value.startsWith("/") ? value : "/" + value)) : "";
+}
+
 async function currentUser(req: Request): Promise<{ auth: any; profile: any; token: string } | null> {
   const token = tokenOf(req);
   if (!token || !API_KEY || !BASE) return null;
@@ -966,6 +978,129 @@ async function addressesRoute(req: Request): Promise<Response> {
   return fail("الطريقة غير مدعومة",405);
 }
 
+
+function isValidUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function validReceiptBytes(bytes: Uint8Array,mime: string): boolean {
+  if (mime==="application/pdf") return bytes.length>5 && String.fromCharCode(...bytes.slice(0,5))==="%PDF-";
+  return validImageBytes(bytes,mime);
+}
+
+async function paymentsRoute(req: Request): Promise<Response> {
+  const ctx=await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method==="GET") {
+    const rows=await rest("payments?select=id,order_id,payment_method,amount,currency_code,status,reference_no,proof_url,paid_at,created_at&is_deleted=eq.false&order=created_at.desc&limit=100",ctx.token);
+    const payments=await Promise.all((rows||[]).map(async (p: any)=>({
+      id:p.id,orderId:p.order_id,paymentMethod:p.payment_method,
+      amount:Number(p.amount||0),currency:p.currency_code,status:p.status,
+      referenceNo:p.reference_no || "",proofUrl:p.proof_url ? await signedStorage("payment-proofs",p.proof_url,ctx.token) : "",
+      paidAt:p.paid_at,createdAt:p.created_at,
+    })));
+    return response({payments});
+  }
+  if (req.method==="POST") {
+    const form=await req.formData();
+    const orderId=String(form.get("orderId") || "");
+    const referenceNo=String(form.get("referenceNo") || "").trim().slice(0,120);
+    const file=form.get("receipt");
+    if (!isValidUuid(orderId)) return fail("رقم الطلب غير صحيح.",400);
+    const paymentRows=await rest(
+      "payments?select=id,order_id,payment_method,amount,status,is_deleted&order_id=eq."+encodeURIComponent(orderId)
+       +"&is_deleted=eq.false&status=in.(pending,awaiting_confirmation)&order=created_at.desc&limit=1",
+      ctx.token,
+    );
+    const payment=Array.isArray(paymentRows)?paymentRows[0]:null;
+    if (!payment) return fail("لا توجد دفعة معلّقة لهذا الطلب أو تم اعتمادها مسبقاً.",409);
+    if (payment.payment_method==="cash_on_delivery") return fail("لا يتطلب هذا الطلب إثبات تحويل؛ طريقة الدفع هي الدفع عند الاستلام.",400);
+    let proofPath="";
+    if (file instanceof File) {
+      if (file.size<1 || file.size>5*1024*1024) return fail("حجم الإيصال يجب ألا يتجاوز 5 ميجابايت.",400);
+      const mime=file.type.toLowerCase();
+      const ext=mime==="image/jpeg"?"jpg":mime==="image/png"?"png":mime==="image/webp"?"webp":mime==="application/pdf"?"pdf":"";
+      if (!ext) return fail("الصيغ المدعومة للإيصال: JPG أو PNG أو WebP أو PDF.",400);
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      if (!validReceiptBytes(bytes,mime)) return fail("محتوى الملف لا يطابق نوع الإيصال.",400);
+      proofPath="orders/"+orderId+"/"+crypto.randomUUID()+"."+ext;
+      await storageFetch(
+        "/object/payment-proofs/"+proofPath.split("/").map(encodeURIComponent).join("/"),
+        ctx.token,"POST",new Blob([bytes],{type:mime}),mime,
+      );
+    }
+    if (!proofPath && !referenceNo) return fail("أرفق صورة الإيصال أو أدخل رقم التحويل.",400);
+    const patch: Record<string,unknown>={};
+    if (proofPath) patch.proof_url=proofPath;
+    if (referenceNo) patch.reference_no=referenceNo;
+    await rest("payments?id=eq."+encodeURIComponent(payment.id),ctx.token,"PATCH",patch,"return=minimal");
+    const proofUrl=proofPath ? await signedStorage("payment-proofs",proofPath,ctx.token) : "";
+    return response({ok:true,paymentId:payment.id,proofUrl,message:"تم إرسال بيانات التحويل، وهي بانتظار مراجعة واعتماد الجهة المختصة."});
+  }
+  if (req.method==="PATCH") {
+    const body=await bodyOf(req);
+    const orderId=String(body.orderId || "");
+    const referenceNo=String(body.referenceNo || "").trim().slice(0,120);
+    if (!isValidUuid(orderId) || !referenceNo) return fail("رقم الطلب والمرجع مطلوبان.",400);
+    const rows=await rest("payments?select=id&order_id=eq."+encodeURIComponent(orderId)+"&is_deleted=eq.false&status=in.(pending,awaiting_confirmation)&limit=1",ctx.token);
+    const payment=Array.isArray(rows)?rows[0]:null;
+    if (!payment) return fail("لا توجد دفعة معلقة لهذا الطلب.",404);
+    await rest("payments?id=eq."+encodeURIComponent(payment.id),ctx.token,"PATCH",{reference_no:referenceNo},"return=minimal");
+    return response({ok:true});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+async function returnsRoute(req: Request): Promise<Response> {
+  const ctx=await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method==="GET") {
+    const rows=await rest("order_returns?select=id,order_id,order_item_id,customer_id,reason_code,details,quantity,status,refund_amount,handled_by,created_at,updated_at&is_deleted=eq.false&order=created_at.desc&limit=100",ctx.token);
+    return response({returns:(rows||[]).map((r: any)=>({
+      id:r.id,orderId:r.order_id,orderItemId:r.order_item_id,customerId:r.customer_id,
+      reasonCode:r.reason_code,details:r.details || "",quantity:Number(r.quantity||1),
+      status:r.status,refundAmount:Number(r.refund_amount||0),handledBy:r.handled_by,
+      createdAt:r.created_at,updatedAt:r.updated_at,
+    }))});
+  }
+  if (req.method==="POST") {
+    const body=await bodyOf(req);
+    const orderId=String(body.orderId || "");
+    const orderItemId=String(body.orderItemId || "");
+    const reasonCode=String(body.reasonCode || "other");
+    const quantity=Number(body.quantity || 1);
+    const details=String(body.details || "").trim().slice(0,1000);
+    if (!isValidUuid(orderId) || !isValidUuid(orderItemId) || !Number.isInteger(quantity) || quantity<1 || quantity>100) {
+      return fail("بيانات طلب الإرجاع غير صحيحة.",400);
+    }
+    const reasonRows=await rest("ref_return_reasons?select=code&code=eq."+encodeURIComponent(reasonCode)+"&is_active=eq.true&is_deleted=eq.false",ctx.token);
+    if (!Array.isArray(reasonRows) || !reasonRows.length) return fail("سبب الإرجاع غير معتمد.",400);
+    const created=await rest("order_returns",ctx.token,"POST",{
+      order_id:orderId,order_item_id:orderItemId,customer_id:ctx.auth.id,
+      reason_code:reasonCode,details,quantity,status:"requested",refund_amount:0,
+      handled_by:null,is_deleted:false,
+    },"return=representation");
+    const row=Array.isArray(created)?created[0]:created;
+    return response({ok:true,returnRequest:row},201);
+  }
+  if (req.method==="PATCH") {
+    const body=await bodyOf(req);
+    const id=String(body.id || "");
+    if (!isValidUuid(id)) return fail("معرّف طلب الإرجاع غير صحيح.",400);
+    if (body.action==="refund") {
+      const amount=Number(body.amount);
+      if (!Number.isFinite(amount) || amount<=0) return fail("مبلغ الاسترداد غير صحيح.",400);
+      await rest("rpc/set_order_return_refund",ctx.token,"POST",{p_return:id,p_amount:amount});
+      return response({ok:true,status:"refunded"});
+    }
+    const status=String(body.status || "");
+    if (!["approved","rejected","received"].includes(status)) return fail("حالة طلب الإرجاع غير مسموحة.",400);
+    await rest("order_returns?id=eq."+encodeURIComponent(id),ctx.token,"PATCH",{status},"return=minimal");
+    return response({ok:true,status});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
 function orderView(order: any, items: any[]) {
   const statusMap: Record<string,string> = {
     pending:"awaiting_confirmation",confirmed:"confirmed",shipped:"shipped",
@@ -1067,6 +1202,8 @@ async function route(req: Request): Promise<Response> {
     if (path === "/api/notifications") return await notificationsRoute(req);
     if (path === "/api/addresses") return await addressesRoute(req);
     if (path === "/api/orders") return await ordersRoute(req,url);
+    if (path === "/api/payments") return await paymentsRoute(req);
+    if (path === "/api/returns") return await returnsRoute(req);
     if (path === "/api/profile") return await profileRoute(req);
     if (path === "/api/profile/password") return await passwordRoute(req);
     if (path === "/api/profile/avatar") return await avatarRoute(req);
