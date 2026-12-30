@@ -684,7 +684,7 @@
       v.sizeLabel || "-",
       v.colorLabel || "-",
       Number(v.stockQuantity || 0),
-      "",
+      v.colorHex || "",
       v.sku || "",
       v.barcode || "",
     ].join(" | ")).join("\n");
