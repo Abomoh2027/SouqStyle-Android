@@ -269,7 +269,9 @@ async function authRoute(req: Request): Promise<Response> {
         return response({
           requiresEmailVerification: true,
           email,
-          message: "تم إنشاء الحساب. افتح رسالة التحقق المرسلة إلى بريدك، ثم انتظر اعتماد الإدارة للحساب.",
+          message: allowlistedDeveloper
+            ? "تم إنشاء طلب حساب المطوّر. افتح رسالة التحقق المرسلة إلى هذا البريد؛ بعد تأكيده ستُفعّل صلاحيات المطوّر تلقائياً من قاعدة البيانات."
+            : "تم إنشاء الحساب. افتح رسالة التحقق المرسلة إلى بريدك، ثم انتظر اعتماد الإدارة إذا كان نوع الحساب يتطلب ذلك.",
         }, 202);
       }
       const ctx = await currentUser(new Request(req.url, { headers: { Authorization: "Bearer " + result.session.access_token } }));
