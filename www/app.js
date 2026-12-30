@@ -34,6 +34,7 @@
     teamPermissions: [],
     checkoutOptions: null,
     paymentProofQueue: [],
+    shipments: [],
     returns: [],
     returnReasons: [],
     category: "all",
@@ -373,6 +374,17 @@
     }
   }
 
+  async function loadShipments() {
+    if (!state.user) { state.shipments=[]; return; }
+    try {
+      const result=await api("/api/shipments");
+      state.shipments=result.shipments || [];
+    } catch (error) {
+      state.shipments=[];
+      state.shipmentsLoadError=error.message || "تعذر تحميل الشحنات";
+    }
+  }
+
   async function loadReturns() {
     if (!state.user) return;
     try {
@@ -486,6 +498,9 @@
       } else if (route === "orders") {
         if (!state.user) return showLogin();
         await Promise.all([refreshOrders(false),loadReturns()]);
+      } else if (route === "shipments") {
+        if (!state.user) return showLogin();
+        await loadShipments();
       } else if (route === "seller") {
         if (!state.user) return showLogin();
         await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies(), loadSellerTeam()]);
@@ -578,6 +593,19 @@
     }).join("");
   }
 
+  function renderShipments() {
+    if (!state.shipments.length) return '<div class="empty-state"><strong>لا توجد شحنات ظاهرة لهذا الحساب</strong><p>ستظهر هنا الشحنات التي تخص طلباتك أو المسندة إلى حسابك.</p></div>';
+    const labels={pending:"بانتظار التجهيز",packed:"جاهزة للشحن",shipped:"تم الشحن",delivered:"تم التسليم",returned:"مرتجعة"};
+    return state.shipments.map(s=>{
+      const next=s.status==="pending"?["packed"]:s.status==="packed"?["shipped"]:s.status==="shipped"?["delivered"]:[];
+      const isManager=(state.user?.permissions||[]).includes("shipments.manage") || (state.user?.storeAccess||[]).some(x=>x.isOwner);
+      const tracking=s.trackingNo?'<p>رقم التتبع: '+esc(s.trackingNo)+'</p>':"";
+      const actions=next.length?'<div class="request-actions">'+next.map(status=>'<button class="btn small soft" data-action="shipment-status" data-id="'+esc(s.id)+'" data-status="'+status+'">'+esc(labels[status])+'</button>').join("")+'</div>':"";
+      const meta=isManager?'<small class="muted">الناقل: '+esc(s.carrier||"—")+' · التسليم المتوقع: '+esc(s.estimatedDelivery||"—")+'</small>':"";
+      return '<article class="order-card"><div class="section-head"><div><strong>شحنة الطلب '+esc(s.orderNumber||s.orderId)+'</strong><p>'+esc(s.address||"")+' · '+esc(s.phone||"")+'</p></div><span class="status-pill '+(s.status==="delivered"?"ok":"pending")+'">'+esc(labels[s.status]||s.status)+'</span></div>'+tracking+meta+'<p>الرسوم: '+money(s.fee)+' · '+money(s.total)+'</p><p>'+((s.items||[]).map(i=>esc(i.title)+" × "+Number(i.quantity||1)).join("، "))+'</p>'+actions+'</article>';
+    }).join("");
+  }
+
   function renderReturns() {
     if (!state.returns.length) return "";
     const labels={requested:"جديد",approved:"مقبول",rejected:"مرفوض",received:"تم الاستلام",refunded:"تم الاسترداد"};
@@ -658,6 +686,7 @@
       </form></section>
       <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
       ${renderAddressBook()}
+      ${["delivery_manager","delivery_employee"].includes(state.user.role)?`<section class="panel"><h2>التوصيل والشحنات</h2><button class="btn" data-route="shipments">فتح لوحة الشحنات</button></section>`:""}
       ${state.user.role==="merchant" && state.user.accountStatus==="active" && !state.user.primaryWorkspaceId?`<section class="panel"><h2>حساب التاجر معتمد</h2><p>أنشئ متجرك الآن لإضافة المنتجات وتكوين فريق العمل وإدارة الطلبات.</p><button class="btn" data-action="create-store">إنشاء المتجر</button></section>`:""}
       ${state.user.role==="customer" && state.user.accountStatus==="active"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. تبدأ فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
@@ -877,6 +906,7 @@
     else if (state.route === "cart") html = renderCart();
     else if (state.route === "account") html = renderAccount();
     else if (state.route === "orders") html = `<div class="page-title"><span class="section-kicker">ORDER HISTORY</span><h1>طلباتي</h1><p>تابع حالة مشترياتك من المتاجر.</p></div>${renderOrders(state.orders,false)}${renderReturns()}`;
+    else if (state.route === "shipments") html = `<div class="page-title"><span class="section-kicker">DELIVERY WORKSPACE</span><h1>إدارة الشحنات</h1><p>الشحنات المسندة إليك فقط، أو الشحنات التي يسمح دورك بإدارتها.</p></div>${renderShipments()}`;
     else if (state.route === "seller") html = renderSeller();
     else if (state.route === "admin") html = renderAdmin();
     else if (state.route === "notifications") html = renderNotifications();
@@ -1303,6 +1333,12 @@
         showPaymentProof(order);
       }
       else if (action === "request-return") showReturnForm(target.dataset.orderId,target.dataset.itemId);
+      else if (action === "shipment-status") {
+        await api("/api/shipments",{method:"PATCH",body:{id:target.dataset.id,status:target.dataset.status}});
+        await loadShipments();
+        render();
+        toast("تم تحديث حالة الشحنة.");
+      }
       else if (action === "open-store") {
         state.storeSlug = target.dataset.slug || "";
         state.category = "all";
