@@ -68,6 +68,9 @@ jobs:
       - name: Guard authentication dialog and catalog behavior
         run: node scripts/validate-client-contract.mjs
 
+      - name: Validate KMSVN production API and account security
+        run: npm run validate:kmsvn
+
       - name: Generate Android project
         run: npx cap add android
 
@@ -98,12 +101,12 @@ jobs:
 
             - اسم الملف: Souq-Style-Android.apk
             - الواجهة مضمّنة من مجلد www/ ولا تستخدم رابط Floot بعيداً أو server.url.
-            - يتصل التطبيق بمشروع Supabase الحالي عبر API anqah-api ومفتاح النشر العام apikey والجلسة المخصصة x-anqah-token.
-            - يدعم إنشاء المنتج مع خيارات مقاس/لون ومخزون لكل تركيبة.
-            - يدعم زيادة/نقص مخزون المتغيرات عبر سجل الحركات وصلاحية inventory.manage.
-            - يعرض تقرير فروقات مخزون المتجر للقراءة فقط عبر inventory.view؛ لا يقوم بتسوية تلقائية.
-            - يلزم الإنترنت للبيانات الحية والصور البعيدة.
-            - مفتاح توقيع Debug يُحفظ في GitHub Actions cache للمحافظة على قابلية تثبيت التحديثات؛ أول تحديث فوق Build 14 قد يتطلب إزالة النسخة القديمة مرة واحدة.
+            - يتصل التطبيق بقاعدة الإنتاج KMSVN عبر واجهة souqstyle-api ومفتاح النشر العام؛ تستخدم المصادقة Supabase Auth ورموز Bearer قصيرة العمر مع refresh token.
+            - يدعم حسابات Supabase Auth والملف الشخصي وتغيير كلمة المرور والصور الشخصية الخاصة، مع بقاء صلاحيات الأدوار محمية داخل قاعدة البيانات.
+            - يدعم المنتجات ومتغيرات المقاس واللون والمخزون، مع عزل المتاجر وصلاحيات الفريق التي يفرضها KMSVN RLS.
+            - يدعم الطلبات والشحنات والمدفوعات وإثباتاتها والمرتجعات عبر المسارات المخصصة في souqstyle-api.
+            - يلزم الإنترنت للبيانات الحية والصور البعيدة. يستخدم التطبيق KMSVN project `kmsvnkjethemjvwtafgp`.
+            - مفتاح توقيع Debug يُحفظ في GitHub Actions cache للمحافظة على قابلية تثبيت التحديثات؛ قد يتطلب أول تحديث من APK موقّع بمفتاح مختلف إزالة النسخة القديمة مرة واحدة.
             - نسخة Capacitor Debug للاختبار، وليست تطبيق Kotlin أصلياً أو إصدار Google Play production.
             - عند غياب سر ANDROID_DEBUG_KEYSTORE_BASE64 قد يختلف توقيع Debug بين البناءات، وقد يتطلب التحديث إزالة النسخة السابقة مرة واحدة.
           files: Souq-Style-Android.apk
