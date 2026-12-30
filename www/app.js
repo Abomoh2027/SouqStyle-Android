@@ -29,6 +29,12 @@
     unread: 0,
     admin: null,
     adminReviews: null,
+    storeTeam: [],
+    teamPermissions: [],
+    checkoutOptions: null,
+    paymentProofQueue: [],
+    returns: [],
+    returnReasons: [],
     category: "all",
     subcategory: "",
     sortBy: "newest",
@@ -215,7 +221,7 @@
   function hasPlatformRole() { return !!state.user && (isDeveloper() || ["admin", "system_admin"].includes(state.user.role)); }
   function canOpenSeller() { return !!state.user && (["merchant","sales_manager","sales_employee","marketing_manager","marketing_employee","customer_service_manager","customer_service_employee","delivery_manager","delivery_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
   function canOpenAdmin() { return hasPlatformRole() || !!state.user?.systemPermissions?.some((code) => ["accounts.view","accounts.review","system.admin.full"].includes(code)); }
-  function canModerateProductReviews() { return isDeveloper(); }
+  function canModerateProductReviews() { return false; }
   const PRODUCT_SUBCATEGORIES = {
     clothes: [
       ["women-dresses", "فساتين وملابس نسائية"],
@@ -348,6 +354,35 @@
     if (scope !== "store") state.stores = Array.isArray(data.stores) ? data.stores : [];
   }
 
+  async function loadSellerTeam() {
+    if (!state.user?.primaryWorkspaceId) { state.storeTeam=[]; return; }
+    try {
+      const [team,permissions]=await Promise.all([
+        api("/api/team?storeId="+encodeURIComponent(state.user.primaryWorkspaceId)),
+        api("/api/team?permissions=1"),
+      ]);
+      state.storeTeam=team.team || [];
+      state.teamPermissions=permissions.permissions || [];
+    } catch (error) {
+      state.storeTeam=[];
+      state.teamPermissions=[];
+      state.teamLoadError=error.message || "تعذر تحميل فريق المتجر";
+    }
+  }
+
+  async function loadReturns() {
+    if (!state.user) return;
+    try {
+      const data=await api("/api/returns?catalog=1");
+      state.returns=data.returns || [];
+      state.returnReasons=data.reasons || [];
+    } catch (error) {
+      state.returns=[];
+      state.returnReasons=[];
+      console.warn("Return requests unavailable",error);
+    }
+  }
+
   async function loadPrivateData() {
     if (!state.user) return;
     const results = await Promise.allSettled([
@@ -447,14 +482,14 @@
         if (state.user) await refreshCart();
       } else if (route === "orders") {
         if (!state.user) return showLogin();
-        await refreshOrders(false);
+        await Promise.all([refreshOrders(false),loadReturns()]);
       } else if (route === "seller") {
         if (!state.user) return showLogin();
-        await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies()]);
+        await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies(), loadSellerTeam()]);
       } else if (route === "admin") {
         if (!state.user) return showLogin();
         state.admin = await api("/api/admin");
-        await loadAdminReviews();
+        state.adminReviews = null;
       } else if (route === "notifications") {
         if (!state.user) return showLogin();
         const data = await api("/api/notifications");
@@ -525,9 +560,25 @@
 
   function renderOrders(list, seller = false) {
     if (!list.length) return `<div class="empty-state"><div style="font-size:30px">▣</div><strong>لا توجد طلبات بعد</strong><p>${seller ? "ستظهر طلبات متجرك هنا عند استلام طلب جديد." : "ستظهر طلبات الشراء التي قمت بها هنا."}</p></div>`;
-    const labels = { awaiting_confirmation:"قيد الانتظار", confirmed:"تم التأكيد", preparing:"جارٍ التجهيز", shipped:"تم الشحن", delivered:"تم التوصيل", cancelled:"ملغي" };
+    const labels = { awaiting_confirmation:"قيد الانتظار", confirmed:"تم التأكيد", shipped:"تم الشحن", delivered:"تم التوصيل", cancelled:"ملغي" };
     const nextStatus = { awaiting_confirmation:["confirmed","cancelled"], confirmed:["shipped","cancelled"], shipped:["delivered"] };
-    return list.map((order) => `<article class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>طلب ${esc(order.orderNumber || order.id)}</h3><span class="status-pill ${order.status==="delivered"?"ok":order.status==="cancelled"?"no":"pending"}">${esc(labels[order.status] || order.status)}</span></div><p>${dateLabel(order.createdAt)} · ${esc(order.city || "")} · ${money(order.total)}</p><p>${(order.items||[]).map((i)=>`${esc(i.title)} × ${Number(i.quantity||1)}`).join("، ")}</p>${seller && nextStatus[order.status]?.length ? `<div class="request-actions">${nextStatus[order.status].map(status=>`<button class="btn small ${status==="cancelled"?"danger":"soft"}" data-action="order-status" data-id="${esc(order.id)}" data-status="${status}">${esc(labels[status])}</button>`).join("")}</div>` : ""}</article>`).join("");
+    return list.map((order) => {
+      const items=(order.items||[]);
+      const returnedItems=new Set((state.returns||[]).filter(r=>r.orderId===order.id).map(r=>r.orderItemId));
+      const paymentAction=!seller && order.requiresPaymentProof
+        ? `<button class="btn soft small" data-action="submit-payment-proof" data-order-id="${esc(order.id)}">إرسال إثبات التحويل</button>` : "";
+      const returnActions=!seller && order.status==="delivered"
+        ? items.filter(i=>!returnedItems.has(i.id)).map(i=>`<button class="btn outline small" data-action="request-return" data-order-id="${esc(order.id)}" data-item-id="${esc(i.id)}">طلب إرجاع: ${esc(i.title)}</button>`).join("")
+        : "";
+      const paymentStatus=order.paymentMethod==="cash_on_delivery" ? "الدفع عند الاستلام" : (order.paymentStatus==="paid" ? "تم اعتماد الدفع" : order.paymentProofSubmitted ? "الإثبات قيد المراجعة" : "بانتظار إثبات الدفع");
+      return `<article class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>طلب ${esc(order.orderNumber || order.id)}</h3><span class="status-pill ${order.status==="delivered"?"ok":order.status==="cancelled"?"no":"pending"}">${esc(labels[order.status] || order.status)}</span></div><p>${dateLabel(order.createdAt)} · ${esc(order.city || "")} · ${money(order.total)}</p><p>${items.map((i)=>`${esc(i.title)} × ${Number(i.quantity||1)}`).join("، ")}</p><small class="muted">${esc(paymentStatus)}</small>${seller && nextStatus[order.status]?.length ? `<div class="request-actions">${nextStatus[order.status].map(status=>`<button class="btn small ${status==="cancelled"?"danger":"soft"}" data-action="order-status" data-id="${esc(order.id)}" data-status="${status}">${esc(labels[status])}</button>`).join("")}</div>` : ""}${paymentAction || returnActions ? `<div class="request-actions">${paymentAction}${returnActions}</div>` : ""}</article>`;
+    }).join("");
+  }
+
+  function renderReturns() {
+    if (!state.returns.length) return "";
+    const labels={requested:"جديد",approved:"مقبول",rejected:"مرفوض",received:"تم الاستلام",refunded:"تم الاسترداد"};
+    return `<section class="panel"><div class="section-head"><div><span class="section-kicker">RETURNS</span><h2>طلبات الإرجاع</h2></div></div>${state.returns.map(r=>`<article class="address-card"><strong>طلب ${esc(r.orderId)}</strong><p>${esc(r.reasonCode)} · ${esc(r.details||"")}</p><span class="status-pill ${r.status==="refunded"?"ok":r.status==="rejected"?"no":"pending"}">${esc(labels[r.status]||r.status)}</span></article>`).join("")}</section>`;
   }
 
   function renderCart() {
@@ -659,9 +710,9 @@
     if (!data) return `<div class="empty-state"><strong>تعذر تحميل لوحة الإدارة</strong><button class="btn" data-action="reload-admin">إعادة المحاولة</button></div>`;
     const stats = data.stats || {};
     const requests = (data.requests || []).filter((r) => r.status === "pending");
-    const canReviewMerchants = isDeveloper() || state.user?.systemPermissions?.includes("accounts.review");
+    const canReviewMerchants = isDeveloper() || state.user?.role==="system_admin" || state.user?.systemPermissions?.includes("system.admin.full") || state.user?.systemPermissions?.includes("accounts.review");
     const pendingRequests = requests.filter((r) => r.requestedRole === "merchant" ? canReviewMerchants : true);
-    const platformCodes = (data.catalog || []).filter((p) => !p.delegable && (p.code.startsWith("platform.") || ["stores.view_all","orders.view_all","products.moderate"].includes(p.code)));
+    const platformCodes = (data.catalog || []).filter((p) => p.platformGrantable);
     const admins = (data.users || []).filter((u) => ["admin","system_admin"].includes(u.role));
     const reviewRows = state.adminReviews?.reviews || [];
     const historyRows = state.adminReviews?.history || [];
@@ -718,7 +769,7 @@
     else if (state.route === "favorites") html = `<div class="page-title"><span class="section-kicker">SAVED ITEMS</span><h1>المنتجات المفضلة</h1></div>${renderProductGrid(filteredProducts(),"لم تحفظ أي منتج في المفضلة بعد.")}`;
     else if (state.route === "cart") html = renderCart();
     else if (state.route === "account") html = renderAccount();
-    else if (state.route === "orders") html = `<div class="page-title"><span class="section-kicker">ORDER HISTORY</span><h1>طلباتي</h1><p>تابع حالة مشترياتك من المتاجر.</p></div>${renderOrders(state.orders,false)}`;
+    else if (state.route === "orders") html = `<div class="page-title"><span class="section-kicker">ORDER HISTORY</span><h1>طلباتي</h1><p>تابع حالة مشترياتك من المتاجر.</p></div>${renderOrders(state.orders,false)}${renderReturns()}`;
     else if (state.route === "seller") html = renderSeller();
     else if (state.route === "admin") html = renderAdmin();
     else if (state.route === "notifications") html = renderNotifications();
