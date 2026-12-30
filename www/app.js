@@ -1531,10 +1531,77 @@
         const me = await api("/api/auth"); state.user = me.user || state.user; modalRoot.innerHTML = ""; syncHeader(); toast("تم إرسال طلب المتجر للمراجعة."); await openRoute("account");
       }
       else if (form.id === "checkout-form") {
-        const result = await api("/api/orders", { method: "POST", body: { customerName: values.customerName, phone: values.phone, city: values.city, district: values.district, address: values.address, landmark: values.landmark, customerNote: values.customerNote, paymentMethod: "cash_on_delivery" } });
-        modalRoot.innerHTML = ""; state.guestCart = []; localStorage.removeItem(GUEST_CART_KEY); await refreshCart(); await refreshOrders(false); toast(`تم إرسال ${result.orders?.length || 1} طلب بنجاح.`); await openRoute("orders");
+        const result = await api("/api/orders", { method: "POST", body: {
+          customerName: values.customerName, phone: values.phone, city: values.city,
+          district: values.district, address: values.address, landmark: values.landmark,
+          customerNote: values.customerNote, paymentMethod: values.paymentMethod,
+          shippingMethod: values.shippingMethod,
+        } });
+        modalRoot.innerHTML = "";
+        state.guestCart = [];
+        localStorage.removeItem(GUEST_CART_KEY);
+        state.paymentProofQueue = (result.orders || []).filter(order=>order.requiresPaymentProof);
+        await refreshCart();
+        await refreshOrders(false);
+        if (state.paymentProofQueue.length) {
+          const next=state.paymentProofQueue[0];
+          showPaymentProof(next);
+          toast("تم إنشاء الطلبات. أرسل إثبات التحويل لكل متجر حتى تتم مراجعته.");
+        } else {
+          toast(`تم إرسال ${result.orders?.length || 1} طلب بنجاح.`);
+          await openRoute("orders");
+        }
       }
-      else if (form.id === "product-form") {
+      else if (form.id === "payment-proof-form") {
+        const orderId=String(values.orderId || "");
+        const receipt=form.querySelector('input[name="receipt"]')?.files?.[0] || null;
+        const formData=new FormData();
+        formData.append("orderId",orderId);
+        formData.append("referenceNo",String(values.referenceNo||""));
+        if (receipt) formData.append("receipt",receipt);
+        await api("/api/payments",{method:"POST",body:formData});
+        state.paymentProofQueue=(state.paymentProofQueue||[]).filter(o=>o.id!==orderId);
+        if (state.paymentProofQueue.length) {
+          modalRoot.innerHTML="";
+          showPaymentProof(state.paymentProofQueue[0]);
+          toast("تم استلام الإثبات. أرسل إثبات الطلب التالي.");
+        } else {
+          state.paymentProofQueue=[];
+          modalRoot.innerHTML="";
+          toast("تم إرسال إثبات الدفع للمراجعة. لن يتغير الدفع إلى معتمد إلا بعد التحقق.");
+          await openRoute("orders");
+        }
+      }
+      else if (form.id === "return-form") {
+        await api("/api/returns",{method:"POST",body:{
+          orderId:values.orderId,orderItemId:values.orderItemId,
+          reasonCode:values.reasonCode,details:values.details,
+        }});
+        modalRoot.innerHTML="";
+        await loadReturns();
+        await openRoute("orders");
+        toast("تم إرسال طلب الإرجاع للمراجعة.");
+      }
+      else if (form.id === "store-create-form") {
+        const result=await api("/api/stores",{method:"POST",body:{
+          name:values.name,phone:values.phone,city:values.city,address:values.address,
+          description:values.description,currencyCode:values.currencyCode,sellerTypeCode:values.sellerTypeCode,
+        }});
+        if (result.user) state.user=result.user;
+        else { const me=await api("/api/auth"); state.user=me.user || state.user; }
+        modalRoot.innerHTML=""; syncHeader(); toast("تم إنشاء المتجر وإعداد مساحة المالك."); await openRoute("seller");
+      }
+      else if (form.id === "team-member-form") {
+        const checked=[...form.querySelectorAll('input[name="permissions"]:checked')].map(x=>x.value);
+        await api("/api/team",{method:"POST",body:{storeId:state.user.primaryWorkspaceId,email:values.email,memberRole:values.memberRole,permissions:checked.length?checked:null}});
+        await loadSellerTeam(); modalRoot.innerHTML=""; render(); toast("تم إضافة الموظف إلى فريق المتجر.");
+      }
+      else if (form.id === "team-permissions-form") {
+        const checked=[...form.querySelectorAll('input[name="permissions"]:checked')].map(x=>x.value);
+        await api("/api/team",{method:"PATCH",body:{action:"permissions",memberId:values.memberId,permissions:checked}});
+        await loadSellerTeam(); modalRoot.innerHTML=""; render(); toast("تم تحديث صلاحيات عضو الفريق.");
+      }
+      else if (["product-form","product-edit-form"].includes(form.id)) {
         const category = values.category || "clothes";
         const categorySlug = String(values.categorySlug || ({ clothes:"women-dresses", shoes:"women-shoes", bags:"handbags", furnishings:"home-furnishings", home:"home-kitchen", cosmetics:"health-beauty", accessories:"accessories" }[category] || "women-dresses"));
         const categoryLabel = PRODUCT_SUBCATEGORIES[category]?.find(([slug]) => slug === categorySlug)?.[1] || ({ clothes:"ملابس وأزياء", shoes:"أحذية", bags:"حقائب وشنط", furnishings:"مفروشات وأثاث", home:"أدوات منزلية", cosmetics:"جمال وعطور وعناية", accessories:"إكسسوارات" }[category] || "منتجات متنوعة");
@@ -1555,13 +1622,13 @@
         });
         if (variants.length > 100) throw new Error("الحد الأعلى 100 تركيبة للمنتج.");
         const totalStock = variants.reduce((sum, item) => sum + item.stockQuantity, 0);
-        const imageInput = form.querySelector("#product-images-input");
+        const imageInput = form.querySelector('input[type="file"][name="productImages"]');
         const imageDataUrls = Array.isArray(imageInput?._souqPreparedImages) ? imageInput._souqPreparedImages : [];
-        const created = await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, categoryName: categoryLabel, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
-        await loadProducts("store"); await refreshOrders(true);
+        const created = await api("/api/products", { method: "POST", body: { id:values.id || null,storeId:state.user?.primaryWorkspaceId,title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, categoryName: categoryLabel, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
+        await loadProducts("store");
         const baseMessage = variants.length ? `تم حفظ المنتج و${variants.length} تركيبة مخزون بإجمالي ${totalStock} قطعة.` : "تم حفظ المنتج.";
         const imageMessage = Number(created.uploadedImageCount || 0) ? ` وتم رفع ${Number(created.uploadedImageCount)} صور من الهاتف.` : "";
-        toast(baseMessage + imageMessage);
+        toast((values.id?"تم تحديث المنتج. ":"")+baseMessage + imageMessage);
         await openRoute("seller");
       }
       else if (form.id === "platform-grant-form") {
