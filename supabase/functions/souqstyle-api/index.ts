@@ -446,6 +446,292 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
   return response({ products: result, stores: storeCards, categories });
 }
 
+
+async function productsForIds(ids: string[], token: string): Promise<any[]> {
+  if (!ids.length) return [];
+  const query = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode"
+    + "&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&is_active=eq.true&is_deleted=eq.false";
+  const products = await rest(query, token);
+  if (!Array.isArray(products) || !products.length) return [];
+  const storeIds = [...new Set(products.map((p: any) => p.store_id).filter(Boolean))];
+  const catIds = [...new Set(products.map((p: any) => p.category_id).filter(Boolean))];
+  const productIds = products.map((p: any) => p.id);
+  const [stores,categories,variants] = await Promise.all([
+    storeIds.length ? rest("stores?select=id,name,name_en,slug,city&id=in.(" + storeIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token) : Promise.resolve([]),
+    catIds.length ? rest("categories?select=id,parent_id,name,slug&id=in.(" + catIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token) : Promise.resolve([]),
+    rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token),
+  ]);
+  const storeMap = new Map((stores || []).map((s: any) => [s.id,s]));
+  const categoryMap = new Map((categories || []).map((x: any) => [x.id,x]));
+  const vMap = new Map<string,any[]>();
+  for (const v of (variants || [])) {
+    const list = vMap.get(v.product_id) || [];
+    list.push(v);
+    vMap.set(v.product_id,list);
+  }
+  return products.filter((p: any) => storeMap.has(p.store_id)).map((p: any) => {
+    const store: any = storeMap.get(p.store_id);
+    const cat: any = categoryMap.get(p.category_id);
+    const variantsForProduct = vMap.get(p.id) || [];
+    return {
+      id:p.id,storeId:p.store_id,title:p.name,nameEn:p.name_en || "",
+      description:p.description || "",descriptionEn:p.description_en || "",
+      price:Number(p.price || 0),oldPrice:p.compare_at_price === null ? null : Number(p.compare_at_price),
+      imageUrl:p.image_url || "",stock:Number(p.stock || 0),createdAt:p.created_at,
+      category:cat?.slug || "all",categorySlug:cat?.slug || "",categoryName:cat?.name || "منتجات متنوعة",
+      storeName:store.name || "",storeNameEn:store.name_en || "",brand:p.brand || "",
+      variants:variantsForProduct.map((v: any) => ({
+        id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",
+        stockQuantity:Number(v.stock || 0),priceOverride:v.price_override === null ? null : Number(v.price_override),
+        sku:v.sku || "",
+      })),
+    };
+  });
+}
+
+async function cartRoute(req: Request): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method === "GET") {
+    const rows = await rest("cart_items?select=id,product_id,variant_id,quantity,created_at&order=created_at.desc",ctx.token);
+    if (!Array.isArray(rows) || !rows.length) return response({cart:[]});
+    const products = await productsForIds([...new Set(rows.map((x: any) => x.product_id))],ctx.token);
+    const productMap = new Map(products.map((p: any) => [p.id,p]));
+    const cart = rows.map((row: any) => {
+      const product: any = productMap.get(row.product_id);
+      if (!product) return null;
+      const variant = (product.variants || []).find((v: any) => v.id === row.variant_id);
+      return {
+        id:row.id,productId:row.product_id,variantId:row.variant_id || "",
+        quantity:Number(row.quantity || 1),size:variant?.sizeLabel || "",color:variant?.colorLabel || "",
+        product:{
+          id:product.id,title:product.title,price:variant?.priceOverride || product.price,
+          imageUrl:product.imageUrl,storeName:product.storeName,
+        },
+      };
+    }).filter(Boolean);
+    return response({cart});
+  }
+  if (req.method === "POST") {
+    const body = await bodyOf(req);
+    const productId = String(body.productId || "");
+    const variantId = String(body.variantId || "") || null;
+    const quantity = Number(body.quantity || 1);
+    if (!/^[0-9a-f-]{36}$/i.test(productId) || !Number.isInteger(quantity) || quantity<1 || quantity>100) {
+      return fail("بيانات المنتج أو الكمية غير صحيحة.",400);
+    }
+    const result = await rest("rpc/add_cart_item",ctx.token,"POST",{
+      p_product:productId,p_variant:variantId,p_quantity:quantity,
+    });
+    return response({ok:true,item:result});
+  }
+  if (req.method === "PATCH") {
+    const body = await bodyOf(req);
+    const id = String(body.id || "");
+    const quantity = Number(body.quantity);
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isInteger(quantity)) return fail("بيانات تحديث السلة غير صحيحة.",400);
+    if (quantity <= 0) {
+      await rest("cart_items?id=eq." + encodeURIComponent(id),ctx.token,"DELETE",undefined,"return=minimal");
+      return response({ok:true,deleted:true});
+    }
+    if (quantity>100) return fail("الحد الأعلى 100 قطعة للعنصر الواحد.",400);
+    await rest("cart_items?id=eq." + encodeURIComponent(id),ctx.token,"PATCH",{quantity},"return=minimal");
+    return response({ok:true});
+  }
+  if (req.method === "DELETE") {
+    const body = await bodyOf(req);
+    const id = String(body.id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("معرّف عنصر السلة غير صحيح.",400);
+    await rest("cart_items?id=eq." + encodeURIComponent(id),ctx.token,"DELETE",undefined,"return=minimal");
+    return response({ok:true});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+async function favoritesRoute(req: Request): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method === "GET") {
+    const rows = await rest("favorites?select=product_id&is_deleted=eq.false&order=created_at.desc",ctx.token);
+    return response({favoriteIds:(rows || []).map((x: any) => x.product_id)});
+  }
+  if (req.method === "POST") {
+    const body = await bodyOf(req);
+    const productId = String(body.productId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(productId)) return fail("المنتج غير صحيح.",400);
+    const rows = await rest("favorites?select=product_id&product_id=eq." + encodeURIComponent(productId),ctx.token);
+    if (Array.isArray(rows) && rows.length) {
+      await rest("favorites?product_id=eq." + encodeURIComponent(productId),ctx.token,"DELETE",undefined,"return=minimal");
+    } else {
+      await rest("favorites",ctx.token,"POST",{user_id:ctx.auth.id,product_id:productId,is_deleted:false},"return=minimal");
+    }
+    const updated = await rest("favorites?select=product_id&is_deleted=eq.false",ctx.token);
+    return response({favoriteIds:(updated || []).map((x: any) => x.product_id)});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+async function notificationsRoute(req: Request): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method === "GET") {
+    const rows = await rest("notifications?select=id,type_code,title_ar,title_en,body_ar,body_en,data,is_read,created_at&is_deleted=eq.false&order=created_at.desc&limit=100",ctx.token);
+    const notifications = (rows || []).map((x: any) => ({
+      id:x.id,type:x.type_code,title:x.title_ar || x.title_en || "",
+      body:x.body_ar || x.body_en || "",data:x.data || {},isRead:!!x.is_read,createdAt:x.created_at,
+    }));
+    return response({notifications,unread:notifications.filter((x: any)=>!x.isRead).length});
+  }
+  if (req.method === "PATCH") {
+    const body = await bodyOf(req);
+    if (body.id) {
+      await rest("notifications?id=eq." + encodeURIComponent(String(body.id)),ctx.token,"PATCH",{is_read:true},"return=minimal");
+    } else {
+      await rest("notifications?is_read=eq.false",ctx.token,"PATCH",{is_read:true},"return=minimal");
+    }
+    return response({ok:true});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+function addressView(row: any) {
+  const details = String(row.details || "");
+  return {
+    id:row.id,recipientName:row.label,phone:row.phone || "",city:row.city || "",
+    district:details, addressLine:row.street || "",landmark:"",isDefault:!!row.is_default,
+  };
+}
+
+async function addressesRoute(req: Request): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method === "GET") {
+    const rows = await rest("addresses?select=id,label,phone,city,street,details,is_default,created_at&is_deleted=eq.false&order=is_default.desc,created_at.desc",ctx.token);
+    return response({addresses:(rows || []).map(addressView)});
+  }
+  if (req.method === "POST" || req.method === "PATCH") {
+    const body = await bodyOf(req);
+    const recipientName = String(body.recipientName || "").trim();
+    const phone = String(body.phone || "").trim();
+    const city = String(body.city || "").trim();
+    const street = String(body.addressLine || "").trim();
+    const district = String(body.district || "").trim();
+    const landmark = String(body.landmark || "").trim();
+    if (req.method === "POST" && (recipientName.length<2 || phone.length<8 || city.length<2 || street.length<3)) {
+      return fail("أكمل اسم المستلم والهاتف والمدينة والعنوان بالتفصيل.",400);
+    }
+    const patch: any = {
+      label:recipientName,phone,city,street,
+      details:[district,landmark].filter(Boolean).join("، "),
+      is_default:!!body.isDefault,
+    };
+    if (body.action === "setDefault" && body.id) {
+      patch.is_default = true;
+      await rest("addresses?id=eq." + encodeURIComponent(String(body.id)),ctx.token,"PATCH",{is_default:true,updated_at:new Date().toISOString()},"return=minimal");
+    } else if (req.method === "POST") {
+      patch.user_id = ctx.auth.id;
+      const created = await rest("addresses",ctx.token,"POST",patch,"return=representation");
+      return response({address:Array.isArray(created)?addressView(created[0]):addressView(created)});
+    } else {
+      const id = String(body.id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("معرّف العنوان غير صحيح.",400);
+      delete patch.is_default;
+      await rest("addresses?id=eq." + encodeURIComponent(id),ctx.token,"PATCH",patch,"return=minimal");
+    }
+    return response({ok:true});
+  }
+  if (req.method === "DELETE") {
+    const body = await bodyOf(req);
+    const id = String(body.id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("معرّف العنوان غير صحيح.",400);
+    await rest("addresses?id=eq." + encodeURIComponent(id),ctx.token,"DELETE",undefined,"return=minimal");
+    return response({ok:true});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+function orderView(order: any, items: any[]) {
+  const statusMap: Record<string,string> = {
+    pending:"awaiting_confirmation",confirmed:"confirmed",shipped:"shipped",
+    delivered:"delivered",cancelled:"cancelled",
+  };
+  return {
+    id:order.id,orderNumber:order.ref_code || String(order.id).slice(0,8),
+    total:Number(order.total || 0),subtotal:Number(order.subtotal || 0),
+    shipping:Number(order.shipping_fee || 0),discount:Number(order.discount_total || 0),
+    status:statusMap[String(order.status)] || order.status,
+    paymentMethod:order.payment_method,currency:order.currency_code || "YER",
+    storeId:order.store_id,city:order.shipping_address || "",address:order.shipping_address || "",
+    phone:order.phone || "",createdAt:order.created_at,
+    items:items.map((it: any)=>({
+      id:it.id,productId:it.product_id,title:it.product_name,
+      price:Number(it.unit_price || 0),quantity:Number(it.qty || 1),storeId:it.store_id,
+      variantId:it.variant_id || "",
+    })),
+  };
+}
+
+async function ordersRoute(req: Request, url: URL): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method === "GET") {
+    const isSeller = url.searchParams.get("scope")==="seller";
+    let query = "orders?select=id,ref_code,customer_id,store_id,status,total,subtotal,shipping_fee,discount_total,payment_method,currency_code,shipping_address,phone,created_at&is_deleted=eq.false&order=created_at.desc&limit=100";
+    if (isSeller) {
+      const teams = await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+      const ids = [...new Set((teams || []).filter((x: any)=>x.is_owner || (x.permissions || []).includes("orders.view") || (x.permissions || []).includes("orders.manage")).map((x: any)=>x.store_id))];
+      if (!ids.length) return response({orders:[]});
+      query += "&store_id=in.(" + ids.join(",") + ")";
+    }
+    const rows = await rest(query,ctx.token);
+    const orderIds = (rows || []).map((x: any)=>x.id);
+    const items = orderIds.length
+      ? await rest("order_items?select=id,order_id,product_id,variant_id,product_name,unit_price,qty,store_id&order_id=in.(" + orderIds.join(",") + ")",ctx.token)
+      : [];
+    const result = (rows || []).map((o: any)=>orderView(o,(items || []).filter((x: any)=>x.order_id===o.id)));
+    return response({orders:result});
+  }
+  if (req.method === "POST") {
+    const body = await bodyOf(req);
+    const cart = await rest("cart_items?select=product_id,variant_id,quantity&order=created_at.asc",ctx.token);
+    if (!Array.isArray(cart) || !cart.length) return fail("سلة التسوق فارغة.",400);
+    const items = cart.map((x: any)=>({product_id:x.product_id,variant_id:x.variant_id,qty:Number(x.quantity)}));
+    const address = [
+      String(body.customerName || "").trim(),
+      String(body.city || "").trim(),
+      String(body.district || "").trim(),
+      String(body.address || "").trim(),
+      String(body.landmark || "").trim(),
+    ].filter(Boolean).join("، ");
+    const phone = String(body.phone || "").trim();
+    if (address.length<5 || phone.length<8) return fail("أدخل عنوان التوصيل ورقم الهاتف بشكل صحيح.",400);
+    const payment = String(body.paymentMethod || "cash_on_delivery");
+    const result = await rest("rpc/create_order_v2",ctx.token,"POST",{
+      p_items:items,p_address_id:null,p_address:address,p_phone:phone,
+      p_notes:String(body.customerNote || ""),p_payment_method:payment,
+      p_shipping_method:String(body.shippingMethod || "standard"),p_coupon_code:null,
+    });
+    await rest("cart_items?user_id=eq." + encodeURIComponent(ctx.auth.id),ctx.token,"DELETE",undefined,"return=minimal");
+    const created = Array.isArray(result) ? result : result ? [result] : [];
+    return response({orders:created.map((x: any)=>orderView(x,[]))},201);
+  }
+  if (req.method === "PATCH") {
+    const body = await bodyOf(req);
+    const id = String(body.id || "");
+    const statusMap: Record<string,string> = {
+      awaiting_confirmation:"confirmed",confirmed:"confirmed",preparing:"confirmed",
+      shipped:"shipped",delivered:"delivered",cancelled:"cancelled",
+    };
+    const status = statusMap[String(body.status)] || String(body.status || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !["confirmed","shipped","delivered","cancelled"].includes(status)) {
+      return fail("حالة الطلب أو معرّف الطلب غير صحيح.",400);
+    }
+    await rest("orders?id=eq." + encodeURIComponent(id),ctx.token,"PATCH",{status},"return=minimal");
+    return response({ok:true});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
 async function route(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:CORS});
   const url = new URL(req.url);
@@ -458,6 +744,11 @@ async function route(req: Request): Promise<Response> {
   }
   try {
     if (path === "/api/auth") return await authRoute(req);
+    if (path === "/api/cart") return await cartRoute(req);
+    if (path === "/api/favorites") return await favoritesRoute(req);
+    if (path === "/api/notifications") return await notificationsRoute(req);
+    if (path === "/api/addresses") return await addressesRoute(req);
+    if (path === "/api/orders") return await ordersRoute(req,url);
     if (path === "/api/profile") return await profileRoute(req);
     if (path === "/api/profile/password") return await passwordRoute(req);
     if (path === "/api/profile/avatar") return await avatarRoute(req);
