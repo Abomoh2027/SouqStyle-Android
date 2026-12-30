@@ -491,6 +491,278 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
   return response({products:result,stores:storeCards,categories});
 }
 
+
+async function uploadProductImage(dataUrl: string, storeId: string, token: string): Promise<string> {
+  const match = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp|avif));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) throw new Error("إحدى صور المنتج ليست بصيغة صورة مدعومة.");
+  const mime = match[1].toLowerCase();
+  const raw = atob(match[2]);
+  if (raw.length < 16 || raw.length > 5 * 1024 * 1024) throw new Error("حجم صورة المنتج يجب ألا يتجاوز 5 ميجابايت.");
+  const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+  if (mime !== "image/avif" && !validImageBytes(bytes,mime)) throw new Error("محتوى الصورة لا يطابق نوع الملف.");
+  if (mime === "image/avif" && String.fromCharCode(...bytes.slice(4,12)).indexOf("ftyp")<0) throw new Error("ملف AVIF غير صالح.");
+  const ext = mime==="image/jpeg" ? "jpg" : mime==="image/png" ? "png" : mime==="image/webp" ? "webp" : "avif";
+  const path = storeId + "/" + crypto.randomUUID() + "." + ext;
+  await storageFetch(
+    "/object/product-images/" + path.split("/").map(encodeURIComponent).join("/"),
+    token,
+    "POST",
+    new Blob([bytes],{type:mime}),
+    mime,
+  );
+  return BASE + "/storage/v1/object/public/product-images/" + path.split("/").map(encodeURIComponent).join("/");
+}
+
+async function productManagementRoute(req: Request, url: URL): Promise<Response> {
+  if (req.method === "GET") return await productCatalog(req,url);
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  if (req.method === "POST") {
+    const body = await bodyOf(req);
+    const memberships = await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    const teams = Array.isArray(memberships) ? memberships : [];
+    const storeId = String(body.storeId || teams[0]?.store_id || "");
+    const team = teams.find((x: any)=>x.store_id===storeId);
+    if (!/^[0-9a-f-]{36}$/i.test(storeId) || !team || !(
+      team.is_owner
+      || (Array.isArray(team.permissions) && team.permissions.includes("products.manage"))
+      || ctx.profile.is_developer
+      || ctx.profile.role==="admin"
+    )) return fail("لا تملك صلاحية إدارة منتجات هذا المتجر.",403);
+
+    const dataUrls = Array.isArray(body.imageDataUrls) ? body.imageDataUrls.slice(0,3) : [];
+    let imageUrls: string[] = [];
+    if (dataUrls.length) {
+      for (const dataUrl of dataUrls) imageUrls.push(await uploadProductImage(String(dataUrl),storeId,ctx.token));
+    } else {
+      const external = String(body.imageUrl || "").trim();
+      if (!/^https:\/\//i.test(external)) return fail("اختر صورة للمنتج من الهاتف أو أضف رابط صورة آمن يبدأ بـ HTTPS.",400);
+      imageUrls = [external];
+    }
+
+    const variants = (Array.isArray(body.variants) ? body.variants : []).slice(0,100).map((v: any)=>({
+      id:v.id || undefined,
+      size_code:String(v.sizeLabel || "").trim() || null,
+      color_code:String(v.colorLabel || "").trim() || null,
+      stock:Number(v.stockQuantity ?? v.stock ?? 0),
+      sku:String(v.sku || "").trim() || null,
+      price_override:v.priceOverride === undefined || v.priceOverride === null || v.priceOverride === "" ? null : Number(v.priceOverride),
+    }));
+    if (variants.some((v: any)=>!Number.isInteger(v.stock) || v.stock<0 || v.stock>100000)) {
+      return fail("توجد كمية غير صحيحة في تركيبات المقاس واللون.",400);
+    }
+    const product = {
+      id:body.id || undefined,
+      store_id:storeId,
+      name:String(body.title || body.name || "").trim(),
+      description:String(body.description || "").trim(),
+      brand:String(body.brand || "").trim() || null,
+      price:Number(body.price),
+      compare_at_price:body.oldPrice === undefined || body.oldPrice === "" ? null : Number(body.oldPrice),
+      stock:variants.length ? variants.reduce((sum: number,v: any)=>sum+v.stock,0) : Number(body.stock || 0),
+      image_url:imageUrls[0],
+      category:String(body.categorySlug || body.category || ""),
+      is_active:body.isActive !== false,
+    };
+    if (!product.name || !Number.isFinite(product.price) || product.price<=0) return fail("اسم المنتج والسعر الصحيح مطلوبان.",400);
+    if (!Number.isInteger(product.stock) || product.stock<0) return fail("كمية المخزون غير صحيحة.",400);
+
+    const saved = await rest("rpc/save_store_product_v2",ctx.token,"POST",{
+      p_product:product,
+      p_variants:variants,
+    });
+    const savedProduct = saved?.product || null;
+    const productId = savedProduct?.id;
+    let imagesSaved = false;
+    if (productId) {
+      if (body.id) {
+        try { await rest("product_images?product_id=eq."+encodeURIComponent(productId),ctx.token,"DELETE",undefined,"return=minimal"); } catch { /* preserve current images if delete is not permitted */ }
+      }
+      try {
+        await rest("product_images",ctx.token,"POST",imageUrls.map((image,index)=>({
+          product_id:productId,url:image,alt:String(body.title || body.name || "Product"),
+          sort_order:index,is_primary:index===0,
+        })),"return=minimal");
+        imagesSaved = true;
+      } catch (error) {
+        console.error("product image metadata insert failed",error);
+      }
+    }
+    return response({
+      ok:true,
+      product:savedProduct,
+      variants:saved?.variants || [],
+      uploadedImageCount:dataUrls.length,
+      imagesSaved,
+    },201);
+  }
+  if (req.method === "PATCH") {
+    const body = await bodyOf(req);
+    if (body.action !== "adjustVariantStock") return fail("عملية تعديل المنتج غير مدعومة بعد.",501);
+    const productId = String(body.id || "");
+    const variantId = String(body.variantId || "") || null;
+    const delta = Number(body.delta);
+    const note = String(body.note || "").slice(0,500);
+    if (!/^[0-9a-f-]{36}$/i.test(productId) || !Number.isInteger(delta) || delta===0 || Math.abs(delta)>10000) {
+      return fail("بيانات تسوية المخزون غير صحيحة.",400);
+    }
+    const stockQuantity = await rest("rpc/adjust_stock",ctx.token,"POST",{
+      p_product:productId,p_variant:variantId,p_delta:delta,
+      p_type:"adjustment",p_note:note,
+    });
+    return response({ok:true,stockQuantity:Number(stockQuantity)});
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+async function teamRoute(req: Request,url: URL): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  const teams = await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+  const memberships = Array.isArray(teams) ? teams : [];
+  if (req.method==="GET") {
+    const storeId = String(url.searchParams.get("storeId") || memberships[0]?.store_id || "");
+    const team = memberships.find((x: any)=>x.store_id===storeId);
+    if (!team || !(team.is_owner || (team.permissions||[]).includes("team.manage") || ctx.profile.is_developer || ctx.profile.role==="admin")) {
+      return fail("لا تملك صلاحية الاطلاع على فريق هذا المتجر.",403);
+    }
+    const result = await rest("rpc/list_store_team",ctx.token,"POST",{p_store:storeId});
+    return response({team:Array.isArray(result)?result:[]});
+  }
+  if (req.method==="POST") {
+    const body = await bodyOf(req);
+    const storeId = String(body.storeId || memberships[0]?.store_id || "");
+    const team = memberships.find((x: any)=>x.store_id===storeId);
+    if (!team || !(team.is_owner || ctx.profile.is_developer || ctx.profile.role==="admin")) {
+      return fail("إضافة أعضاء الفريق متاحة لمالك المتجر أو الإدارة المخولة.",403);
+    }
+    const email = String(body.email || "").trim().toLowerCase();
+    const role = String(body.memberRole || body.role || "");
+    const permissions = Array.isArray(body.permissions) ? body.permissions.map(String) : null;
+    if (!email || !role) return fail("البريد ونوع عضوية الفريق مطلوبان.",400);
+    const memberId = await rest("rpc/add_store_member",ctx.token,"POST",{
+      p_store:storeId,p_email:email,p_member_role:role,p_permissions:permissions,
+    });
+    return response({ok:true,memberId},201);
+  }
+  if (req.method==="PATCH") {
+    const body = await bodyOf(req);
+    const memberId = String(body.memberId || body.id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(memberId)) return fail("معرّف عضو الفريق غير صحيح.",400);
+    if (body.action==="permissions") {
+      const permissions = Array.isArray(body.permissions) ? body.permissions.map(String) : [];
+      await rest("rpc/set_member_permissions",ctx.token,"POST",{p_member:memberId,p_permissions:permissions});
+      return response({ok:true});
+    }
+    if (body.action==="active") {
+      await rest("store_members?id=eq."+encodeURIComponent(memberId),ctx.token,"PATCH",{is_active:!!body.isActive},"return=minimal");
+      return response({ok:true});
+    }
+    return fail("نوع تحديث الفريق غير معروف.",400);
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
+async function adminRoute(req: Request): Promise<Response> {
+  const ctx = await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  const rows = await rest("rpc/my_system_permissions",ctx.token,"POST",{});
+  const permissions = new Set((Array.isArray(rows)?rows:[]).map((x: any)=>String(x.permission_code)));
+  const developer = !!ctx.profile.is_developer;
+  const isPlatformAdmin = developer || permissions.has("system.admin.full");
+  const canReview = developer || isPlatformAdmin || permissions.has("accounts.review");
+  const canViewAccounts = developer || isPlatformAdmin || permissions.has("accounts.view");
+  const canManageSystemPermissions = developer || permissions.has("system.permissions.manage");
+
+  if (req.method==="GET") {
+    if (!canReview && !canViewAccounts) return fail("لا تملك صلاحية الوصول إلى لوحة الإدارة.",403);
+    const [requestRows,userRows,permissionRows,grantRows] = await Promise.all([
+      canReview
+        ? rest("account_requests?select=id,full_name,email,phone,role,status,note,created_at,reviewed_by,reviewed_at&order=created_at.desc&limit=200",ctx.token)
+        : Promise.resolve([]),
+      canViewAccounts
+        ? rest("profiles?select=id,full_name,email,phone,role,is_developer,is_verified,status,is_deleted,created_at&order=created_at.desc&limit=500",ctx.token)
+        : Promise.resolve([]),
+      canManageSystemPermissions
+        ? rest("system_permissions?select=code,name_ar,name_en,is_active&is_active=eq.true&order=code",ctx.token)
+        : Promise.resolve([]),
+      canManageSystemPermissions
+        ? rest("system_user_permissions?select=user_id,permission_code,granted_by,created_at",ctx.token)
+        : Promise.resolve([]),
+    ]);
+    const users=(userRows||[]).filter((x: any)=>!x.is_deleted).map((u: any)=>({
+      id:u.id,name:u.full_name || "",email:u.email || "",phone:u.phone || "",
+      role:u.is_developer?"developer":u.role==="admin"?"system_admin":u.role,
+      rawRole:u.role,isDeveloper:!!u.is_developer,isVerified:!!u.is_verified,status:u.status,
+    }));
+    const requests=(requestRows||[]).map((r: any)=>({
+      id:r.id,fullName:r.full_name,email:r.email,phone:r.phone,
+      requestedRole:r.role,status:r.status,note:r.note,createdAt:r.created_at,
+      reviewedAt:r.reviewed_at,
+    }));
+    const activeUsers=users.filter((u: any)=>u.status==="active").length;
+    return response({
+      stats:{
+        totalUsers:users.length,activeUsers,
+        pendingUsers:users.filter((u: any)=>u.status==="pending").length,
+        merchants:users.filter((u: any)=>u.rawRole==="merchant").length,
+        pendingRequests:requests.filter((r: any)=>r.status==="pending").length,
+      },
+      users,requests,
+      catalog:(permissionRows||[]).map((p: any)=>({
+        code:p.code,nameAr:p.name_ar,nameEn:p.name_en,
+        isActive:p.is_active,delegable:!["system.admin.full","system.permissions.manage"].includes(p.code),
+      })),
+      platformGrants:(grantRows||[]).map((g: any)=>({
+        userId:g.user_id,permissionCode:g.permission_code,allowed:true,grantedBy:g.granted_by,createdAt:g.created_at,
+      })),
+      currentPermissions:[...permissions],
+      isDeveloper:developer,
+    });
+  }
+  if (req.method==="POST") {
+    const body=await bodyOf(req);
+    if (body.action==="reviewRequest") {
+      if (!canReview) return fail("لا تملك صلاحية مراجعة طلبات الحسابات.",403);
+      const requestId=String(body.requestId || "");
+      if (!/^[0-9a-f-]{36}$/i.test(requestId)) return fail("معرّف طلب التسجيل غير صحيح.",400);
+      const result=await rest("rpc/review_account_request",ctx.token,"POST",{
+        p_request:requestId,p_approve:!!body.approve,p_note:String(body.note || "").slice(0,500),
+      });
+      if (!result?.ok) return fail(String(result?.error || "تعذر مراجعة طلب التسجيل."),403);
+      return response({ok:true,result});
+    }
+    if (body.action==="approveAccount") {
+      if (!canReview) return fail("لا تملك صلاحية اعتماد الحسابات.",403);
+      const profileId=String(body.userId || "");
+      if (!/^[0-9a-f-]{36}$/i.test(profileId)) return fail("معرّف الحساب غير صحيح.",400);
+      await rest("rpc/approve_account",ctx.token,"POST",{p_profile:profileId});
+      return response({ok:true});
+    }
+    if (body.action==="grantPlatformPermission") {
+      if (!developer) return fail("منح صلاحيات إدارة المنصة متاح لمطور النظام فقط.",403);
+      const userId=String(body.userId || "");
+      const code=String(body.permissionCode || "");
+      if (!/^[0-9a-f-]{36}$/i.test(userId) || !code) return fail("الحساب والصلاحية مطلوبان.",400);
+      await rest("rpc/grant_system_permission",ctx.token,"POST",{
+        p_user_id:userId,p_permission_code:code,p_grant:body.allowed!==false,
+      });
+      return response({ok:true});
+    }
+    if (body.action==="requestMerchant") {
+      const name=String(body.fullName || ctx.profile.full_name || "").trim();
+      const email=String(ctx.auth.email || ctx.profile.email || "").trim().toLowerCase();
+      const phone=String(body.phone || ctx.profile.phone || "").trim();
+      if (!email || name.length<2) return fail("بيانات الحساب غير مكتملة.",400);
+      await rest("account_requests",ctx.token,"POST",{
+        full_name:name,email,phone:phone||null,role:"merchant",status:"pending",
+      },"return=minimal");
+      return response({ok:true});
+    }
+  }
+  return fail("عملية الإدارة غير مدعومة.",405);
+}
+
 async function productsForIds(ids: string[], token: string): Promise<any[]> {
   if (!ids.length) return [];
   const query = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode"
@@ -788,6 +1060,8 @@ async function route(req: Request): Promise<Response> {
   }
   try {
     if (path === "/api/auth") return await authRoute(req);
+    if (path === "/api/admin") return await adminRoute(req);
+    if (path === "/api/team") return await teamRoute(req,url);
     if (path === "/api/cart") return await cartRoute(req);
     if (path === "/api/favorites") return await favoritesRoute(req);
     if (path === "/api/notifications") return await notificationsRoute(req);
@@ -796,7 +1070,7 @@ async function route(req: Request): Promise<Response> {
     if (path === "/api/profile") return await profileRoute(req);
     if (path === "/api/profile/password") return await passwordRoute(req);
     if (path === "/api/profile/avatar") return await avatarRoute(req);
-    if (path === "/api/products" && req.method === "GET") return await productCatalog(req,url);
+    if (path === "/api/products") return await productManagementRoute(req,url);
     return fail("هذه الخدمة لم تجهز بعد في واجهة KMSVN API.",501);
   } catch (error) {
     const status = (error as any)?.status || 500;
