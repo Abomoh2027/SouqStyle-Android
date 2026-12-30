@@ -437,6 +437,109 @@ async function inventoryReportRoute(req: Request,url: URL): Promise<Response> {
   });
 }
 
+
+async function checkoutOptionsRoute(req: Request): Promise<Response> {
+  if (req.method !== "GET") return fail("الطريقة غير مدعومة",405);
+  const [payments,shipping] = await Promise.all([
+    rest("ref_payment_methods?select=code,name_ar,name_en,description_ar,requires_proof&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc"),
+    rest("ref_shipping_methods?select=code,name_ar,name_en,description_ar,base_fee,eta_days&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc"),
+  ]);
+  return response({
+    paymentMethods:(payments || []).map((p: any)=>({
+      code:p.code,nameAr:p.name_ar,nameEn:p.name_en || "",
+      description:p.description_ar || "",requiresProof:!!p.requires_proof,
+    })),
+    shippingMethods:(shipping || []).map((s: any)=>({
+      code:s.code,nameAr:s.name_ar,nameEn:s.name_en || "",
+      description:s.description_ar || "",baseFee:Number(s.base_fee || 0),etaDays:Number(s.eta_days || 0),
+    })),
+  });
+}
+
+async function storesRoute(req: Request): Promise<Response> {
+  if (req.method === "GET") {
+    const ctx = await currentUser(req);
+    if (!ctx) return fail("سجّل الدخول أولاً.",401);
+    const memberships = await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    return response({stores:Array.isArray(memberships)?memberships:[]});
+  }
+  if (req.method !== "POST") return fail("الطريقة غير مدعومة",405);
+  const ctx=await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+  const body=await bodyOf(req);
+  const name=String(body.name || body.storeName || "").trim();
+  const description=String(body.description || "").trim();
+  const phone=String(body.phone || ctx.profile.phone || "").trim();
+  const city=String(body.city || "").trim();
+  const address=String(body.address || "").trim();
+  const governorateCode=String(body.governorateCode || "").trim();
+  if (name.length<2 || name.length>120) return fail("اسم المتجر يجب أن يكون بين حرفين و120 حرفاً.",400);
+  if (phone.length && phone.length<8) return fail("رقم هاتف المتجر غير صحيح.",400);
+  if (governorateCode) {
+    const governorates=await rest("ref_governorates?select=code&code=eq."+encodeURIComponent(governorateCode)+"&is_active=eq.true");
+    if (!Array.isArray(governorates) || !governorates.length) return fail("المحافظة المختارة غير معتمدة.",400);
+  }
+  const created=await rest("stores",ctx.token,"POST",{
+    owner_id:ctx.auth.id,
+    name,
+    description:description || null,
+    phone:phone || null,
+    seller_type_code:["individual","company","shop","brand"].includes(String(body.sellerTypeCode)) ? String(body.sellerTypeCode) : "individual",
+    governorate_code:governorateCode || null,
+    address:address || city || null,
+    currency_code:["YER","SAR","AED"].includes(String(body.currencyCode)) ? String(body.currencyCode) : "YER",
+    delivery_fee:Number.isFinite(Number(body.deliveryFee)) && Number(body.deliveryFee)>=0 ? Number(body.deliveryFee) : 0,
+    offers_delivery:body.offersDelivery !== false,
+  },"return=representation");
+  const store=Array.isArray(created)?created[0]:created;
+  const refreshed=await currentUser(new Request(req.url,{headers:{Authorization:"Bearer "+ctx.token}}));
+  return response({
+    ok:true,
+    store:store ? {id:store.id,name:store.name,isActive:store.is_active} : null,
+    user:refreshed ? await userPayload(refreshed) : null,
+  },201);
+}
+
+async function reviewsRoute(req: Request): Promise<Response> {
+  if (req.method === "GET") {
+    const url=new URL(req.url);
+    const productId=String(url.searchParams.get("productId") || "");
+    if (!isValidUuid(productId)) return fail("معرّف المنتج غير صحيح.",400);
+    const rows=await rest("reviews?select=id,product_id,customer_id,rating,comment,created_at&product_id=eq."+encodeURIComponent(productId)+"&is_deleted=eq.false&order=created_at.desc&limit=100");
+    return response({reviews:(rows||[]).map((r: any)=>({
+      id:r.id,productId:r.product_id,userId:r.customer_id,userName:"عميل",
+      rating:Number(r.rating||0),comment:r.comment || "",createdAt:r.created_at,
+      images:[],canReport:false,
+    }))});
+  }
+  if (req.method === "POST") {
+    const ctx=await currentUser(req);
+    if (!ctx) return fail("سجّل الدخول أولاً.",401);
+    const body=await bodyOf(req);
+    const productId=String(body.productId || "");
+    const orderId=String(body.orderId || "");
+    const rating=Number(body.rating);
+    const comment=String(body.comment || "").trim().slice(0,2000);
+    if (!isValidUuid(productId) || !isValidUuid(orderId) || !Number.isInteger(rating) || rating<1 || rating>5 || comment.length<3) {
+      return fail("أكمل المنتج والطلب وتقييم النجوم والتعليق.",400);
+    }
+    const orders=await rest("orders?select=id,store_id,status& id=eq."+encodeURIComponent(orderId)+"&customer_id=eq."+encodeURIComponent(ctx.auth.id)+"&is_deleted=eq.false&limit=1".replace("& id=","&id="),ctx.token);
+    const order=Array.isArray(orders)?orders[0]:null;
+    if (!order || order.status!=="delivered") return fail("يمكنك تقييم المنتج بعد استلام الطلب فقط.",403);
+    const lines=await rest("order_items?select=id,product_id,store_id&order_id=eq."+encodeURIComponent(orderId)+"&product_id=eq."+encodeURIComponent(productId),ctx.token);
+    const item=Array.isArray(lines)?lines[0]:null;
+    if (!item) return fail("المنتج ليس ضمن الطلب المحدد.",403);
+    const duplicate=await rest("reviews?select=id&product_id=eq."+encodeURIComponent(productId)+"&order_id=eq."+encodeURIComponent(orderId)+"&customer_id=eq."+encodeURIComponent(ctx.auth.id)+"&is_deleted=eq.false",ctx.token);
+    if (Array.isArray(duplicate) && duplicate.length) return fail("سبق أن أرسلت تقييماً لهذا المنتج ضمن الطلب.",409);
+    const inserted=await rest("reviews",ctx.token,"POST",{
+      store_id:item.store_id,product_id:productId,order_id:orderId,
+      customer_id:ctx.auth.id,rating,comment,is_deleted:false,
+    },"return=representation");
+    return response({ok:true,review:Array.isArray(inserted)?inserted[0]:inserted},201);
+  }
+  return fail("الطريقة غير مدعومة",405);
+}
+
 async function productCatalog(req: Request, url: URL): Promise<Response> {
   if (url.searchParams.get("inventoryReport")==="1") return await inventoryReportRoute(req,url);
   const id = url.searchParams.get("id") || "";
@@ -679,6 +782,10 @@ async function teamRoute(req: Request,url: URL): Promise<Response> {
   const systemRows = await rest("rpc/my_system_permissions",ctx.token,"POST",{});
   const systemCodes = new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
   const platformAdmin = !!ctx.profile.is_developer || systemCodes.has("system.admin.full");
+  if (req.method==="GET" && url.searchParams.get("permissions")==="1") {
+    const rows=await rest("ref_permissions?select=code,name_ar,name_en,is_delegable&is_active=eq.true&is_delegable=eq.true&order=code",ctx.token);
+    return response({permissions:(rows||[]).map((p: any)=>({code:p.code,nameAr:p.name_ar,nameEn:p.name_en||""}))});
+  }
   if (req.method==="GET") {
     const storeId = String(url.searchParams.get("storeId") || memberships[0]?.store_id || "");
     const team = memberships.find((x: any)=>x.store_id===storeId);
@@ -1190,7 +1297,7 @@ async function returnsRoute(req: Request): Promise<Response> {
   return fail("الطريقة غير مدعومة",405);
 }
 
-function orderView(order: any, items: any[]) {
+function orderView(order: any, items: any[], payment: any = null) {
   const statusMap: Record<string,string> = {
     pending:"awaiting_confirmation",confirmed:"confirmed",shipped:"shipped",
     delivered:"delivered",cancelled:"cancelled",
@@ -1201,6 +1308,9 @@ function orderView(order: any, items: any[]) {
     shipping:Number(order.shipping_fee || 0),discount:Number(order.discount_total || 0),
     status:statusMap[String(order.status)] || order.status,
     paymentMethod:order.payment_method,currency:order.currency_code || "YER",
+    paymentId:payment?.id || "",paymentStatus:payment?.status || "pending",
+    paymentReference:payment?.reference_no || "",paymentProofSubmitted:!!payment?.proof_url,
+    requiresPaymentProof:order.payment_method!=="cash_on_delivery" && (payment?.status==="pending" || payment?.status==="awaiting_confirmation"),
     storeId:order.store_id,city:order.shipping_address || "",address:order.shipping_address || "",
     phone:order.phone || "",createdAt:order.created_at,
     items:items.map((it: any)=>({
@@ -1225,10 +1335,19 @@ async function ordersRoute(req: Request, url: URL): Promise<Response> {
     }
     const rows = await rest(query,ctx.token);
     const orderIds = (rows || []).map((x: any)=>x.id);
-    const items = orderIds.length
-      ? await rest("order_items?select=id,order_id,product_id,variant_id,product_name,unit_price,qty,store_id&order_id=in.(" + orderIds.join(",") + ")",ctx.token)
-      : [];
-    const result = (rows || []).map((o: any)=>orderView(o,(items || []).filter((x: any)=>x.order_id===o.id)));
+    const [items,payments] = await Promise.all([
+      orderIds.length
+        ? rest("order_items?select=id,order_id,product_id,variant_id,product_name,unit_price,qty,store_id&order_id=in.(" + orderIds.join(",") + ")",ctx.token)
+        : Promise.resolve([]),
+      orderIds.length
+        ? rest("payments?select=id,order_id,payment_method,amount,status,reference_no,proof_url,paid_at&order_id=in.(" + orderIds.join(",") + ")&is_deleted=eq.false",ctx.token)
+        : Promise.resolve([]),
+    ]);
+    const result = (rows || []).map((o: any)=>orderView(
+      o,
+      (items || []).filter((x: any)=>x.order_id===o.id),
+      (payments || []).find((p: any)=>p.order_id===o.id) || null,
+    ));
     return response({orders:result});
   }
   if (req.method === "POST") {
@@ -1291,6 +1410,9 @@ async function route(req: Request): Promise<Response> {
     if (path === "/api/notifications") return await notificationsRoute(req);
     if (path === "/api/addresses") return await addressesRoute(req);
     if (path === "/api/orders") return await ordersRoute(req,url);
+    if (path === "/api/checkout-options") return await checkoutOptionsRoute(req);
+    if (path === "/api/stores") return await storesRoute(req);
+    if (path === "/api/reviews") return await reviewsRoute(req);
     if (path === "/api/payments") return await paymentsRoute(req);
     if (path === "/api/returns") return await returnsRoute(req);
     if (path === "/api/profile") return await profileRoute(req);
