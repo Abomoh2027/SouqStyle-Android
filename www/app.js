@@ -580,11 +580,31 @@
   function renderAccount() {
     if (!state.user) return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابك في سوق ستايل</h1><p>سجّل الدخول لمتابعة طلباتك وإدارة مفضلاتك.</p></div><div class="panel" style="max-width:560px;margin:auto"><h2>مرحباً بك</h2><p>يمكنك الدخول إلى حسابك أو إنشاء حساب جديد للشراء ومتابعة الطلبات.</p><div class="form-actions"><button class="btn" data-action="login">تسجيل الدخول</button><button class="btn outline" data-action="signup">إنشاء حساب</button></div></div>`;
     const pending = state.user.accountStatus === "pending";
-    return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابي</h1></div><section class="panel"><div class="profile-card"><div class="profile-avatar">${esc((state.user.name||"م").slice(0,1))}</div><div class="profile-details"><h2>${esc(state.user.name)}</h2><p>${esc(state.user.email)} · ${esc(roleLabel())}</p><p>${esc(state.user.phone||"")}</p></div><button class="btn outline small" style="margin-inline-start:auto" data-action="logout">تسجيل الخروج</button></div>${pending?`<div class="notice">حسابك أو طلب متجرك بانتظار مراجعة الإدارة. ستصلك رسالة عند تحديث الحالة.</div>`:""}</section>
+    const avatar = state.user.avatarUrl
+      ? `<img src="${esc(state.user.avatarUrl)}" alt="الصورة الشخصية" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--line)">`
+      : `<div class="profile-avatar">${esc((state.user.name||"م").slice(0,1))}</div>`;
+    return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابي</h1><p>بياناتك وأمان حسابك وتفضيلاتك في سوق ستايل.</p></div>
+      <section class="panel"><div class="profile-card">${avatar}<div class="profile-details"><h2>${esc(state.user.name)}</h2><p>${esc(state.user.email)} · ${esc(roleLabel())}</p><p>${esc(state.user.phone||"")}</p><small class="muted">${state.user.emailVerified?"البريد الإلكتروني موثّق":"البريد الإلكتروني بانتظار التحقق"}</small></div><button class="btn outline small" style="margin-inline-start:auto" data-action="logout">تسجيل الخروج</button></div>${pending?`<div class="notice">حسابك بانتظار مراجعة الإدارة. ستتم إتاحة عمليات الحساب والمتجر بعد اعتماد الطلب.</div>`:""}</section>
       <div class="stats-grid"><div class="stat-card"><small>نوع الحساب</small><strong style="font-size:16px">${esc(roleLabel())}</strong></div><div class="stat-card"><small>المتجر المرتبط</small><strong style="font-size:14px">${esc(state.user.storeName||"—")}</strong></div></div>
+      <section class="panel"><h2>البيانات الأساسية</h2><form id="profile-form" class="form-grid">
+        <div class="field full"><label>الاسم الكامل</label><input name="fullName" required minlength="2" maxlength="120" value="${esc(state.user.name||"")}"></div>
+        <div class="field full"><label>البريد الإلكتروني</label><input value="${esc(state.user.email||"")}" disabled><small class="muted">تغيير البريد يتطلب مسار تحقق مستقل لحماية الحساب.</small></div>
+        <div class="field"><label>رقم الهاتف</label><input name="phone" type="tel" required minlength="8" maxlength="24" value="${esc(state.user.phone||"")}"></div>
+        <div class="field"><label>لغة الحساب</label><select name="preferredLanguage"><option value="ar" ${state.user.preferredLanguage==="ar"?"selected":""}>العربية</option><option value="en" ${state.user.preferredLanguage==="en"?"selected":""}>English</option></select></div>
+        <div class="field"><label>المحافظة</label><input name="governorateCode" maxlength="40" value="${esc(state.user.governorateCode||"")}"></div>
+        <div class="field"><label>النوع (اختياري)</label><select name="genderCode"><option value="">غير محدد</option><option value="male" ${state.user.genderCode==="male"?"selected":""}>ذكر</option><option value="female" ${state.user.genderCode==="female"?"selected":""}>أنثى</option></select></div>
+        <div class="field"><label>نسق العرض</label><select name="preferredTheme"><option value="teal" ${state.user.preferredTheme==="teal"?"selected":""}>فيروزي</option><option value="rose" ${state.user.preferredTheme==="rose"?"selected":""}>وردي</option><option value="blue" ${state.user.preferredTheme==="blue"?"selected":""}>أزرق</option><option value="gold" ${state.user.preferredTheme==="gold"?"selected":""}>ذهبي</option><option value="dark" ${state.user.preferredTheme==="dark"?"selected":""}>داكن</option></select></div>
+        <div class="field full"><button class="btn" type="submit">حفظ البيانات الأساسية</button></div>
+      </form></section>
+      <section class="panel"><h2>الصورة الشخصية</h2><p class="muted">اختر صورة من الهاتف. الصور الخاصة لا يطّلع عليها إلا صاحب الحساب والمخولون إدارياً.</p><form id="avatar-form" class="form-grid"><div class="field full"><input name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required><small class="muted">JPG أو PNG أو WebP، بحد أقصى 3 ميجابايت.</small></div><div class="field full"><button class="btn" type="submit">رفع وتحديث الصورة</button></div></form></section>
+      <section class="panel"><h2>تغيير كلمة المرور</h2><p class="muted">استخدم كلمة مرور قوية وفريدة لا تقل عن 10 أحرف.</p><form id="password-form" class="form-grid">
+        <div class="field"><label>كلمة المرور الجديدة</label><input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></div>
+        <div class="field"><label>تأكيد كلمة المرور</label><input name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></div>
+        <div class="field full"><button class="btn" type="submit">تحديث كلمة المرور</button></div>
+      </form></section>
       <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
       ${renderAddressBook()}
-      ${state.user.role==="customer"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. يبدأ احتساب فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر من الإدارة.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
+      ${state.user.role==="customer" && state.user.accountStatus==="active"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. تبدأ فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
   function renderSeller() {
     const products = state.products.filter((p) => !!state.user?.primaryWorkspaceId && p.storeId === state.user.primaryWorkspaceId);
@@ -1262,6 +1282,42 @@
         render();
         toast(editing ? "تم تحديث عنوان التوصيل." : "تم حفظ عنوان التوصيل.");
       }
+      else if (form.id === "profile-form") {
+        const body = {
+          fullName:String(values.fullName || "").trim(),
+          phone:String(values.phone || "").trim(),
+          preferredLanguage:String(values.preferredLanguage || "ar"),
+          preferredTheme:String(values.preferredTheme || "teal"),
+          genderCode:String(values.genderCode || ""),
+          governorateCode:String(values.governorateCode || ""),
+        };
+        const result = await api("/api/profile",{method:"PATCH",body});
+        if (result.profile) state.user = result.profile;
+        else {
+          const me = await api("/api/auth");
+          state.user = me.user || state.user;
+        }
+        syncHeader(); render(); toast("تم تحديث بيانات الحساب بنجاح.");
+      }
+      else if (form.id === "avatar-form") {
+        const file = form.querySelector('input[name="avatar"]')?.files?.[0];
+        if (!file) throw new Error("اختر صورة شخصية من الهاتف أولاً.");
+        if (file.size < 1 || file.size > 3*1024*1024) throw new Error("حجم الصورة يجب ألا يتجاوز 3 ميجابايت.");
+        const formData = new FormData();
+        formData.append("avatar",file);
+        const result = await api("/api/profile/avatar",{method:"POST",body:formData});
+        state.user.avatarUrl = result.avatarUrl || state.user.avatarUrl;
+        render(); toast("تم تحديث الصورة الشخصية.");
+      }
+      else if (form.id === "password-form") {
+        const password = String(values.newPassword || "");
+        const confirmPassword = String(values.confirmPassword || "");
+        if (password.length < 10 || password.length > 128) throw new Error("كلمة المرور يجب أن تكون من 10 إلى 128 حرفاً.");
+        if (password !== confirmPassword) throw new Error("تأكيد كلمة المرور غير مطابق.");
+        await api("/api/profile/password",{method:"POST",body:{password}});
+        form.reset();
+        toast("تم تحديث كلمة المرور بنجاح.");
+      }
       else if (form.id === "login-form") {
         const email = String(values.email || "").trim();
         const password = String(values.password || "");
@@ -1285,15 +1341,19 @@
         if (name.length < 2) throw new Error("يرجى إدخال الاسم الكامل بشكل صحيح.");
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("أدخل بريداً إلكترونياً صحيحاً.");
         if (phoneDigits.length < 8 || phoneDigits.length > 15) throw new Error("أدخل رقم هاتف صحيحاً مع مفتاح الدولة.");
-        if (password.length < 8 || password.length > 128) throw new Error("اجعل كلمة المرور من 8 إلى 128 حرفاً.");
+        if (password.length < 10 || password.length > 128) throw new Error("اجعل كلمة المرور من 10 إلى 128 حرفاً.");
         if (password !== confirmPassword) throw new Error("كلمتا المرور غير متطابقتين. راجعهما قبل إنشاء الحساب.");
         const data = await api("/api/auth", { method: "POST", body: { action: "signup", name, email, password, phone, role: "customer" } });
-        if (!data.user || !data.token) throw new Error("لم يكتمل إنشاء الحساب والجلسة. أعد المحاولة.");
+        if (data.requiresEmailVerification || !data.token) {
+          modal("تحقق من بريدك الإلكتروني", `<div class="notice">${esc(data.message || "تم إنشاء طلب الحساب. تحقق من البريد الإلكتروني لإكمال التسجيل.")}</div><p>بعد تأكيد البريد، يمكنك تسجيل الدخول. سيبقى الحساب بانتظار موافقة الإدارة عند اشتراط الاعتماد.</p><button class="btn" type="button" data-action="close-modal">حسناً</button>`);
+          return;
+        }
+        if (!data.user) throw new Error("تم إنشاء الهوية ولكن لم تكتمل بيانات الحساب. تحقق من بريدك ثم أعد المحاولة.");
         setAuth(data);
         modalRoot.innerHTML = "";
         await mergeGuestCart();
         await loadPrivateData();
-        toast("تم إنشاء الحساب بنجاح.");
+        toast("تم إنشاء الحساب. راجع حالة الاعتماد من صفحة حسابي.");
         await openRoute("account");
       }
       else if (form.id === "request-store-form") {
