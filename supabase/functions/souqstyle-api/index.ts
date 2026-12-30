@@ -801,7 +801,7 @@ async function uploadProductImage(dataUrl: string, storeId: string, token: strin
     "/object/product-images/" + path.split("/").map(encodeURIComponent).join("/"),
     token,
     "POST",
-    new Blob([bytes],{type:mime}),
+    new Blob([bytes.slice().buffer as ArrayBuffer],{type:mime}),
     mime,
   );
   return BASE + "/storage/v1/object/public/product-images/" + path.split("/").map(encodeURIComponent).join("/");
@@ -1420,7 +1420,7 @@ async function paymentsRoute(req: Request): Promise<Response> {
       proofPath="orders/"+orderId+"/"+crypto.randomUUID()+"."+ext;
       await storageFetch(
         "/object/payment-proofs/"+proofPath.split("/").map(encodeURIComponent).join("/"),
-        ctx.token,"POST",new Blob([bytes],{type:mime}),mime,
+        ctx.token,"POST",new Blob([bytes.slice().buffer as ArrayBuffer],{type:mime}),mime,
       );
     }
     if (!proofPath && !referenceNo) return fail("أرفق صورة الإيصال أو أدخل رقم التحويل.",400);
