@@ -562,10 +562,15 @@ async function shipmentsRoute(req: Request): Promise<Response> {
     const orderRows=await rest("orders?select=id,store_id&is_deleted=eq.false&id=eq."+encodeURIComponent(shipment.order_id),ctx.token);
     const order=Array.isArray(orderRows)?orderRows[0]:null;
     if (!order) return fail("الطلب المرتبط بالشحنة غير متاح.",404);
-    const teams=await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    const [teams,systemRows]=await Promise.all([
+      rest("rpc/list_my_store_workspaces",ctx.token,"POST",{}),
+      rest("rpc/my_system_permissions",ctx.token,"POST",{}),
+    ]);
     const member=(Array.isArray(teams)?teams:[]).find((x: any)=>x.store_id===order.store_id);
+    const systemCodes=new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
+    const platformAdmin=!!ctx.profile.is_developer || systemCodes.has("system.admin.full");
     const canManage=!!member && (member.is_owner || (member.permissions||[]).includes("shipments.manage"));
-    if (!canManage && !ctx.profile.is_developer) return fail("لا تملك صلاحية إسناد الشحنات في هذا المتجر.",403);
+    if (!canManage && !platformAdmin) return fail("لا تملك صلاحية إسناد الشحنات في هذا المتجر.",403);
     await rest("shipments?id=eq."+encodeURIComponent(shipmentId),ctx.token,"PATCH",{assigned_to:userId},"return=minimal");
     return response({ok:true,assignedTo:userId});
   }
@@ -582,10 +587,15 @@ async function shipmentsRoute(req: Request): Promise<Response> {
     const orderRows=await rest("orders?select=id,store_id&is_deleted=eq.false&id=eq."+encodeURIComponent(shipment.order_id),ctx.token);
     const order=Array.isArray(orderRows)?orderRows[0]:null;
     if (!order) return fail("الطلب المرتبط بالشحنة غير متاح.",404);
-    const teams=await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    const [teams,systemRows]=await Promise.all([
+      rest("rpc/list_my_store_workspaces",ctx.token,"POST",{}),
+      rest("rpc/my_system_permissions",ctx.token,"POST",{}),
+    ]);
     const member=(Array.isArray(teams)?teams:[]).find((x: any)=>x.store_id===order.store_id);
     const permissions=new Set(Array.isArray(member?.permissions)?member.permissions:[]);
-    const manager=!!member && (member.is_owner || permissions.has("shipments.manage"));
+    const systemCodes=new Set((Array.isArray(systemRows)?systemRows:[]).map((x: any)=>String(x.permission_code)));
+    const manager=!!member && (member.is_owner || permissions.has("shipments.manage"))
+      || !!ctx.profile.is_developer || systemCodes.has("system.admin.full");
     const patch: Record<string,unknown>={status};
     if (manager) {
       if (body.carrier!==undefined) patch.carrier=String(body.carrier||"").slice(0,120) || null;
