@@ -565,7 +565,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
   const filters = scope === "store"
     ? "&store_id=eq." + encodeURIComponent(storeScope) + "&is_deleted=eq.false"
     : "&is_active=eq.true&is_deleted=eq.false";
-  const productsQuery = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode&order=created_at.desc&limit=200"
+  const productsQuery = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode,gender_code,age_group_code,material,tags,low_stock_threshold&order=created_at.desc&limit=200"
     + filters
     + (id ? "&id=eq." + encodeURIComponent(id) : "");
   const products = await rest(productsQuery,token);
@@ -578,7 +578,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
       : Promise.resolve([]),
     rest("categories?select=id,parent_id,name,slug,sort_order,is_active,is_deleted&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc",token),
     productIds.length
-      ? rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,is_active,is_deleted&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token)
+      ? rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,barcode,is_active,is_deleted&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token)
       : Promise.resolve([]),
     productIds.length
       ? rest("product_images?select=product_id,url,alt,sort_order,is_primary&product_id=in.(" + productIds.join(",") + ")&order=sort_order.asc",token)
@@ -614,14 +614,17 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
         categorySlug:category?.slug || "",categoryName:category?.name || "منتجات متنوعة",
         price:Number(p.price || 0),oldPrice:p.compare_at_price === null ? null : Number(p.compare_at_price),
         imageUrl:p.image_url || allImages[0] || "",images:allImages,
-        stock:Number(p.stock || 0),createdAt:p.created_at,isPublished:!!p.is_active,
+        stock:Number(p.stock || 0),lowStockThreshold:Number(p.low_stock_threshold ?? 3),
+        createdAt:p.created_at,isPublished:!!p.is_active,
         sku:p.sku || "",barcode:p.barcode || "",
+        genderCode:p.gender_code || "unisex",ageGroupCode:p.age_group_code || "",
+        material:p.material || "",tags:Array.isArray(p.tags)?p.tags:[],
         storeName:store.name || "",storeNameEn:store.name_en || "",
         variants:pv.map((v: any)=>({
           id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",
           stockQuantity:Number(v.stock || 0),
           priceOverride:v.price_override === null ? null : Number(v.price_override),
-          sku:v.sku || "",
+          sku:v.sku || "",barcode:v.barcode || "",
         })),
       };
     });
@@ -718,6 +721,7 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
       color_code:String(v.colorLabel || "").trim() || null,
       stock:Number(v.stockQuantity ?? v.stock ?? 0),
       sku:String(v.sku || "").trim() || null,
+      barcode:String(v.barcode || "").trim() || null,
       price_override:v.priceOverride === undefined || v.priceOverride === null || v.priceOverride === "" ? null : Number(v.priceOverride),
     }));
     if (variants.some((v: any)=>!Number.isInteger(v.stock) || v.stock<0 || v.stock>100000)) {
@@ -725,13 +729,13 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
     }
     const preferredCategory = String(body.categorySlug || "").trim();
     const categoryMap: Record<string,string> = {
-      clothes: "women",
+      clothes: "clothes",
       shoes: "shoes",
       bags: "bags",
       cosmetics: "cosmetics",
       accessories: "accessories",
-      furnishings: "",
-      home: "",
+      furnishings: "furnishings",
+      home: "home",
     };
     const fallbackCategory = categoryMap[String(body.category || "")] || "";
     const categoryLookup = preferredCategory
@@ -747,13 +751,22 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
       id:body.id || undefined,
       store_id:storeId,
       name:String(body.title || body.name || "").trim(),
+      name_en:String(body.nameEn || "").trim() || null,
       description:String(body.description || "").trim(),
+      description_en:String(body.descriptionEn || "").trim() || null,
       brand:String(body.brand || "").trim() || null,
       price:Number(body.price),
       compare_at_price:body.oldPrice === undefined || body.oldPrice === "" ? null : Number(body.oldPrice),
       stock:variants.length ? variants.reduce((sum: number,v: any)=>sum+v.stock,0) : Number(body.stock || 0),
       image_url:imageUrls[0],
       category_id:categoryId,
+      sku:String(body.sku || "").trim() || null,
+      barcode:String(body.barcode || "").trim() || null,
+      gender_code:["male","female","unisex"].includes(String(body.genderCode)) ? String(body.genderCode) : "unisex",
+      age_group_code:String(body.ageGroupCode || "").trim() || null,
+      material:String(body.material || "").trim() || null,
+      tags:Array.isArray(body.tags) ? body.tags.map(String).map(s=>s.trim()).filter(Boolean).slice(0,30) : [],
+      low_stock_threshold:Number.isInteger(Number(body.lowStockThreshold)) && Number(body.lowStockThreshold)>=0 ? Number(body.lowStockThreshold) : 3,
       is_active:body.isActive !== false,
     };
     if (!product.name || !Number.isFinite(product.price) || product.price<=0) return fail("اسم المنتج والسعر الصحيح مطلوبان.",400);
@@ -1017,7 +1030,7 @@ async function adminRoute(req: Request): Promise<Response> {
 
 async function productsForIds(ids: string[], token: string): Promise<any[]> {
   if (!ids.length) return [];
-  const query = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode"
+  const query = "products?select=id,store_id,merchant_id,category_id,name,name_en,description,description_en,brand,price,compare_at_price,stock,image_url,is_active,is_deleted,created_at,sku,barcode,gender_code,age_group_code,material,tags,low_stock_threshold"
     + "&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&is_active=eq.true&is_deleted=eq.false";
   const products = await rest(query, token);
   if (!Array.isArray(products) || !products.length) return [];
@@ -1027,7 +1040,7 @@ async function productsForIds(ids: string[], token: string): Promise<any[]> {
   const [stores,categories,variants] = await Promise.all([
     storeIds.length ? rest("stores?select=id,name,name_en,slug,city&id=in.(" + storeIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token) : Promise.resolve([]),
     catIds.length ? rest("categories?select=id,parent_id,name,slug&id=in.(" + catIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token) : Promise.resolve([]),
-    rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token),
+    rest("product_variants?select=id,product_id,size_code,color_code,stock,price_override,sku,barcode&product_id=in.(" + productIds.join(",") + ")&is_active=eq.true&is_deleted=eq.false",token),
   ]);
   const storeMap = new Map((stores || []).map((s: any) => [s.id,s]));
   const categoryMap = new Map((categories || []).map((x: any) => [x.id,x]));
@@ -1048,10 +1061,13 @@ async function productsForIds(ids: string[], token: string): Promise<any[]> {
       imageUrl:p.image_url || "",stock:Number(p.stock || 0),createdAt:p.created_at,
       category:cat?.slug || "all",categorySlug:cat?.slug || "",categoryName:cat?.name || "منتجات متنوعة",
       storeName:store.name || "",storeNameEn:store.name_en || "",brand:p.brand || "",
+      sku:p.sku || "",barcode:p.barcode || "",genderCode:p.gender_code || "unisex",
+      ageGroupCode:p.age_group_code || "",material:p.material || "",tags:Array.isArray(p.tags)?p.tags:[],
+      lowStockThreshold:Number(p.low_stock_threshold ?? 3),
       variants:variantsForProduct.map((v: any) => ({
         id:v.id,sizeLabel:v.size_code || "",colorLabel:v.color_code || "",
         stockQuantity:Number(v.stock || 0),priceOverride:v.price_override === null ? null : Number(v.price_override),
-        sku:v.sku || "",
+        sku:v.sku || "",barcode:v.barcode || "",
       })),
     };
   });
