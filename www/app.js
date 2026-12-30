@@ -716,6 +716,7 @@
       v.colorHex || "",
       v.sku || "",
       v.barcode || "",
+      v.priceOverride === null || v.priceOverride === undefined ? "" : v.priceOverride,
     ].join(" | ")).join("\n");
     const html =
       '<form id="product-edit-form" class="form-grid">' +
@@ -737,7 +738,7 @@
       '<div class="field"><label>التصنيف الفرعي</label><select id="edit-product-subcategory" name="categorySlug">' + subcategoryOptions + '</select></div>' +
       '<div class="field full"><label>صور جديدة من الهاتف (اختياري)</label><input id="edit-product-images-input" name="productImages" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="muted">حتى 3 صور. عند عدم اختيار صور جديدة ستبقى الصور الحالية.</small><div class="product-image-preview review-upload-preview"></div></div>' +
       '<div class="field full"><label>رابط الصورة الرئيسية الحالية</label><input name="imageUrl" type="url" value="' + esc(product.imageUrl || "") + '" placeholder="https://..."></div>' +
-      '<div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">' + esc(variantsText) + '</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري | باركود اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>' +
+      '<div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">' + esc(variantsText) + '</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري | باركود اختياري | سعر خاص اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>' +
       '<div class="field full"><label>الوصف</label><textarea name="description" rows="4">' + esc(product.description || "") + '</textarea></div>' +
       '<div class="field full"><label>الوصف بالإنجليزية (اختياري)</label><textarea name="descriptionEn" rows="3">' + esc(product.descriptionEn || "") + '</textarea></div>' +
       '<div class="field full"><button class="btn" type="submit">حفظ تعديلات المنتج</button></div>' +
@@ -1705,18 +1706,20 @@
         const variantLines = String(values.variantsText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         const variants = variantLines.map((line, index) => {
           const parts = line.split("|").map(part => part.trim());
-          if (parts.length < 3 || parts.length > 6) throw new Error(`صيغة التركيبة رقم ${index + 1} غير صحيحة. استخدم: المقاس | اللون | الكمية | HEX | SKU | Barcode`);
+          if (parts.length < 3 || parts.length > 7) throw new Error(`صيغة التركيبة رقم ${index + 1} غير صحيحة. استخدم: المقاس | اللون | الكمية | HEX | SKU | Barcode | Price`);
           const sizeLabel = parts[0] === "-" ? "" : parts[0];
           const colorLabel = parts[1] === "-" ? "" : parts[1];
           const stockQuantity = Number(parts[2]);
           const colorHex = parts[3] || "";
           const sku = parts[4] || "";
           const barcode = parts[5] || "";
+          const priceOverride = parts[6] ? Number(parts[6]) : null;
+          if (priceOverride !== null && (!Number.isFinite(priceOverride) || priceOverride <= 0)) throw new Error(`السعر الخاص للتركيبة رقم ${index + 1} غير صحيح.`);
           if ((!sizeLabel && !colorLabel) || !/^\d+$/.test(parts[2]) || !Number.isSafeInteger(stockQuantity) || stockQuantity < 0) {
             throw new Error(`راجع المقاس واللون والكمية في السطر رقم ${index + 1}.`);
           }
           if (colorHex && !/^#[0-9A-Fa-f]{6}$/.test(colorHex)) throw new Error(`رمز اللون في السطر رقم ${index + 1} يجب أن يكون مثل #222222.`);
-          return { sizeLabel: sizeLabel || null, colorLabel: colorLabel || null, stockQuantity, colorHex: colorHex || null, sku: sku || null, barcode: barcode || null };
+          return { sizeLabel: sizeLabel || null, colorLabel: colorLabel || null, stockQuantity, colorHex: colorHex || null, sku: sku || null, barcode: barcode || null, priceOverride };
         });
         if (variants.length > 100) throw new Error("الحد الأعلى 100 تركيبة للمنتج.");
         const totalStock = variants.reduce((sum, item) => sum + item.stockQuantity, 0);
