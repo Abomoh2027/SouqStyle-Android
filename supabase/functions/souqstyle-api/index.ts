@@ -1134,6 +1134,16 @@ async function adminRoute(req: Request): Promise<Response> {
       await rest("rpc/approve_account",ctx.token,"POST",{p_profile:profileId});
       return response({ok:true});
     }
+    if (body.action==="setSystemAdmin") {
+      if (!developer) return fail("تعيين مدير النظام متاح لمطور النظام فقط.",403);
+      const userId=String(body.userId || "");
+      if (!isValidUuid(userId)) return fail("معرّف الحساب غير صحيح.",400);
+      const result=await rest("rpc/set_system_admin_role",ctx.token,"POST",{
+        p_user_id:userId,
+        p_enable:body.enabled!==false,
+      });
+      return response({ok:true,result});
+    }
     if (body.action==="grantPlatformPermission") {
       if (!developer) return fail("منح صلاحيات إدارة المنصة متاح لمطور النظام فقط.",403);
       const userId=String(body.userId || "");
