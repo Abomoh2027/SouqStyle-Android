@@ -663,59 +663,93 @@
 
   function showProductEditor(product) {
     if (!product) return;
-    const category=product.category || "clothes";
-    const subcategories=PRODUCT_SUBCATEGORIES[category] || PRODUCT_SUBCATEGORIES.clothes;
-    const variantsText=(product.variants||[]).map(v=>[
+    const category = product.category || "clothes";
+    const subcategories = PRODUCT_SUBCATEGORIES[category] || PRODUCT_SUBCATEGORIES.clothes;
+    const categoryOptions = Object.entries({
+      clothes: "ملابس وأزياء",
+      shoes: "أحذية",
+      bags: "حقائب وشنط",
+      furnishings: "مفروشات وأثاث",
+      home: "أدوات منزلية",
+      cosmetics: "جمال وعطور",
+      accessories: "إكسسوارات",
+    }).map(([value,label]) =>
+      '<option value="' + esc(value) + '"' + (value === category ? " selected" : "") + '>' + esc(label) + '</option>'
+    ).join("");
+    const subcategoryOptions = subcategories.map(([slug,label]) =>
+      '<option value="' + esc(slug) + '"' + (slug === product.categorySlug ? " selected" : "") + '>' + esc(label) + '</option>'
+    ).join("");
+    const variantsText = (product.variants || []).map(v => [
       v.sizeLabel || "-",
       v.colorLabel || "-",
-      Number(v.stockQuantity||0),
-      v.colorHex || "",
+      Number(v.stockQuantity || 0),
+      "",
       v.sku || "",
     ].join(" | ")).join("\n");
-    modal("تعديل المنتج", \`<form id="product-edit-form" class="form-grid">
-      <input type="hidden" name="id" value="\${esc(product.id)}">
-      <div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150" value="\${esc(product.title||"")}"></div>
-      <div class="field"><label>السعر الحالي</label><input name="price" type="number" min="1" required value="\${Number(product.price||0)}"></div>
-      <div class="field"><label>السعر قبل الخصم</label><input name="oldPrice" type="number" min="0" value="\${product.oldPrice===null||product.oldPrice===undefined?"":Number(product.oldPrice)}"></div>
-      <div class="field"><label>المخزون العام</label><input name="stock" type="number" min="0" value="\${Number(product.stock||0)}"></div>
-      <div class="field"><label>التصنيف</label><select id="edit-product-category" name="category">\${Object.entries({clothes:"ملابس وأزياء",shoes:"أحذية",bags:"حقائب وشنط",furnishings:"مفروشات وأثاث",home:"أدوات منزلية",cosmetics:"جمال وعطور",accessories:"إكسسوارات"}).map(([v,n])=>\`<option value="\${v}" \${v===category?"selected":""}>\${n}</option>\`).join("")}</select></div>
-      <div class="field"><label>التصنيف الفرعي</label><select id="edit-product-subcategory" name="categorySlug">\${subcategories.map(([slug,label])=>\`<option value="\${esc(slug)}" \${slug===product.categorySlug?"selected":""}>\${esc(label)}</option>\`).join("")}</select></div>
-      <div class="field full"><label>صور جديدة من الهاتف (اختياري)</label><input id="edit-product-images-input" name="productImages" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="muted">حتى 3 صور. عند عدم اختيار صور جديدة ستبقى الصور الحالية.</small><div class="product-image-preview review-upload-preview"></div></div>
-      <div class="field full"><label>رابط الصورة الرئيسية الحالية</label><input name="imageUrl" type="url" value="\${esc(product.imageUrl||"")}" placeholder="https://..."></div>
-      <div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">\${esc(variantsText)}</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>
-      <div class="field full"><label>الوصف</label><textarea name="description" rows="4">\${esc(product.description||"")}</textarea></div>
-      <div class="field full"><button class="btn" type="submit">حفظ تعديلات المنتج</button></div>
-    </form>\`);
+    const html =
+      '<form id="product-edit-form" class="form-grid">' +
+      '<input type="hidden" name="id" value="' + esc(product.id) + '">' +
+      '<div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150" value="' + esc(product.title || "") + '"></div>' +
+      '<div class="field"><label>السعر الحالي</label><input name="price" type="number" min="1" required value="' + Number(product.price || 0) + '"></div>' +
+      '<div class="field"><label>السعر قبل الخصم</label><input name="oldPrice" type="number" min="0" value="' + (product.oldPrice === null || product.oldPrice === undefined ? "" : Number(product.oldPrice)) + '"></div>' +
+      '<div class="field"><label>المخزون العام</label><input name="stock" type="number" min="0" value="' + Number(product.stock || 0) + '"></div>' +
+      '<div class="field"><label>التصنيف</label><select id="edit-product-category" name="category">' + categoryOptions + '</select></div>' +
+      '<div class="field"><label>التصنيف الفرعي</label><select id="edit-product-subcategory" name="categorySlug">' + subcategoryOptions + '</select></div>' +
+      '<div class="field full"><label>صور جديدة من الهاتف (اختياري)</label><input id="edit-product-images-input" name="productImages" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="muted">حتى 3 صور. عند عدم اختيار صور جديدة ستبقى الصور الحالية.</small><div class="product-image-preview review-upload-preview"></div></div>' +
+      '<div class="field full"><label>رابط الصورة الرئيسية الحالية</label><input name="imageUrl" type="url" value="' + esc(product.imageUrl || "") + '" placeholder="https://..."></div>' +
+      '<div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">' + esc(variantsText) + '</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>' +
+      '<div class="field full"><label>الوصف</label><textarea name="description" rows="4">' + esc(product.description || "") + '</textarea></div>' +
+      '<div class="field full"><button class="btn" type="submit">حفظ تعديلات المنتج</button></div>' +
+      '</form>';
+    modal("تعديل المنتج", html);
   }
 
   function renderTeamPanel() {
-    const storeId=state.user?.primaryWorkspaceId || "";
-    const access=(state.user?.storeAccess||[]).find(x=>x.storeId===storeId);
-    const platformAdmin=isDeveloper() || state.user?.systemPermissions?.includes("system.admin.full");
-    const isOwner=!!access?.isOwner;
+    const storeId = state.user?.primaryWorkspaceId || "";
+    const access = (state.user?.storeAccess || []).find(x => x.storeId === storeId);
+    const platformAdmin = isDeveloper() || state.user?.systemPermissions?.includes("system.admin.full");
+    const isOwner = !!access?.isOwner;
     if (!storeId || (!isOwner && !platformAdmin)) return "";
-    const delegationEnabled=!!state.storeDelegationEnabled;
-    const roles=[
+    const delegationEnabled = !!state.storeDelegationEnabled;
+    const roles = [
       ["sales_manager","مدير المبيعات"],["sales_staff","موظف المبيعات"],
       ["marketing_manager","مدير التسويق"],["marketing_staff","موظف التسويق"],
       ["customer_service_manager","مدير خدمة العملاء"],["customer_service_staff","موظف خدمة العملاء"],
       ["delivery_manager","مدير التوصيل"],["delivery_staff","موظف التوصيل"],
       ["cashier","أمين صندوق"],["inventory","مسؤول المخزون"],["support","الدعم"],
     ];
-    const members=(state.storeTeam||[]).filter(m=>m.member_role!=="owner");
-    const rows=members.map(member=>{
-      const id=member.id || member.member_id;
-      const name=member.full_name || member.name || member.email || "عضو فريق";
-      const permissions=member.effective_permissions || member.permissions || [];
-      return \`<tr><td><strong>\${esc(name)}</strong><small class="muted">\${esc(member.email||"")}</small></td><td>\${esc(member.member_role||"")}</td><td><small>\${permissions.map(p=>esc(p)).join("، ")||"صلاحيات الدور"}</small></td><td><span class="status-pill \${member.is_active?"ok":"no"}">\${member.is_active?"نشط":"موقوف"}</span></td><td><div class="request-actions"><button class="btn outline small" data-action="team-edit-permissions" data-member-id="\${esc(id)}">الصلاحيات</button><button class="btn small \${member.is_active?"danger":"soft"}" data-action="team-toggle" data-member-id="\${esc(id)}" data-active="\${member.is_active?"false":"true"}">\${member.is_active?"إيقاف":"تفعيل"}</button></div></td></tr>\`;
+    const members = (state.storeTeam || []).filter(m => m.member_role !== "owner");
+    const rows = members.map(member => {
+      const id = member.id || member.member_id;
+      const name = member.full_name || member.name || member.email || "عضو فريق";
+      const permissions = member.effective_permissions || member.permissions || [];
+      return '<tr><td><strong>' + esc(name) + '</strong><small class="muted">' + esc(member.email || "") + '</small></td>' +
+        '<td>' + esc(member.member_role || "") + '</td>' +
+        '<td><small>' + (permissions.map(p => esc(p)).join("، ") || "صلاحيات الدور") + '</small></td>' +
+        '<td><span class="status-pill ' + (member.is_active ? "ok" : "no") + '">' + (member.is_active ? "نشط" : "موقوف") + '</span></td>' +
+        '<td><div class="request-actions"><button class="btn outline small" data-action="team-edit-permissions" data-member-id="' + esc(id) + '">الصلاحيات</button>' +
+        '<button class="btn small ' + (member.is_active ? "danger" : "soft") + '" data-action="team-toggle" data-member-id="' + esc(id) + '" data-active="' + (member.is_active ? "false" : "true") + '">' + (member.is_active ? "إيقاف" : "تفعيل") + '</button></div></td></tr>';
     }).join("");
-    const permissionChecks=(state.teamPermissions||[]).map(p=>\`<label class="inline-check"><input type="checkbox" name="permissions" value="\${esc(p.code)}"> \${esc(p.nameAr)}</label>\`).join("");
-    return \`<section class="panel"><div class="section-head"><div><span class="section-kicker">STORE TEAM</span><h2>فريق المتجر</h2><p>إضافة الموظفين وتحديد صلاحياتهم داخل هذا المتجر فقط.</p></div><button class="btn outline small" data-action="reload-team">تحديث</button></div>
-      <div class="notice">\${delegationEnabled?"التفويض مفعّل؛ يمكن إدارة الأدوار والصلاحيات القابلة للتفويض.":"التفويض غير مفعّل. فعّله قبل إضافة أعضاء الفريق."}</div>
-      <div class="form-actions"><button class="btn soft small" data-action="toggle-team-delegation" data-enabled="\${delegationEnabled?"false":"true"}">\${delegationEnabled?"إيقاف التفويض":"تفعيل التفويض"}</button></div>
-      \${delegationEnabled?\`<form id="team-member-form" class="form-grid"><div class="field"><label>البريد الإلكتروني للموظف</label><input name="email" type="email" required></div><div class="field"><label>نوع الحساب داخل المتجر</label><select name="memberRole" required>\${roles.map(([v,n])=>\`<option value="\${v}">\${n}</option>\`).join("")}</select></div><div class="field full"><details><summary>تخصيص الصلاحيات (اختياري)</summary><div class="check-grid">\${permissionChecks}</div><small class="muted">عند عدم اختيار أي صلاحية سيُستخدم نموذج صلاحيات الدور الافتراضي.</small></details></div><div class="field full"><button class="btn" type="submit">إضافة الموظف إلى المتجر</button></div></form>\`: \`<p class="muted">لا يمكن إضافة موظفين قبل تفعيل التفويض.</p>\`}
-      <div class="data-table-wrap"><table class="data-table"><thead><tr><th>الموظف</th><th>الدور</th><th>الصلاحيات الفعلية</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>\${rows||\`<tr><td colspan="5">لا يوجد موظفون تابعون لهذا المتجر.</td></tr>\`}</tbody></table></div>
-    </section>\`;
+    const permissionChecks = (state.teamPermissions || []).map(p =>
+      '<label class="inline-check"><input type="checkbox" name="permissions" value="' + esc(p.code) + '"> ' + esc(p.nameAr) + '</label>'
+    ).join("");
+    const roleOptions = roles.map(([value,label]) =>
+      '<option value="' + value + '">' + label + '</option>'
+    ).join("");
+    const body = delegationEnabled
+      ? '<form id="team-member-form" class="form-grid"><div class="field"><label>البريد الإلكتروني للموظف</label><input name="email" type="email" required></div>' +
+        '<div class="field"><label>نوع الحساب داخل المتجر</label><select name="memberRole" required>' + roleOptions + '</select></div>' +
+        '<div class="field full"><details><summary>تخصيص الصلاحيات (اختياري)</summary><div class="check-grid">' + permissionChecks + '</div>' +
+        '<small class="muted">عند عدم اختيار أي صلاحية سيُستخدم نموذج صلاحيات الدور الافتراضي.</small></details></div>' +
+        '<div class="field full"><button class="btn" type="submit">إضافة الموظف إلى المتجر</button></div></form>'
+      : '<p class="muted">لا يمكن إضافة موظفين قبل تفعيل التفويض.</p>';
+    return '<section class="panel"><div class="section-head"><div><span class="section-kicker">STORE TEAM</span><h2>فريق المتجر</h2><p>إضافة الموظفين وتحديد صلاحياتهم داخل هذا المتجر فقط.</p></div>' +
+      '<button class="btn outline small" data-action="reload-team">تحديث</button></div>' +
+      '<div class="notice">' + (delegationEnabled ? "التفويض مفعّل؛ يمكن إدارة الأدوار والصلاحيات القابلة للتفويض." : "التفويض غير مفعّل. فعّله قبل إضافة أعضاء الفريق.") + '</div>' +
+      '<div class="form-actions"><button class="btn soft small" data-action="toggle-team-delegation" data-enabled="' + (delegationEnabled ? "false" : "true") + '">' +
+      (delegationEnabled ? "إيقاف التفويض" : "تفعيل التفويض") + '</button></div>' + body +
+      '<div class="data-table-wrap"><table class="data-table"><thead><tr><th>الموظف</th><th>الدور</th><th>الصلاحيات الفعلية</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="5">لا يوجد موظفون تابعون لهذا المتجر.</td></tr>') + '</tbody></table></div></section>';
   }
 
   function renderSeller() {
