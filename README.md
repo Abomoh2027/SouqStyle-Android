@@ -1,37 +1,48 @@
 # Souq Style | سوق ستايل
 
-## الحالة الحالية — Android بواجهة محلية مستقلة
+## الحالة الحالية — اعتماد KMSVN
 
-**آخر تحديث: 22 ديسمبر 2026**
+**آخر تحديث: 30 ديسمبر 2026**
 
-تم تجهيز نسخة Android بواجهة محلية مضمّنة داخل APK عبر Capacitor. لم يعد التطبيق يوجّه إلى موقع Floot؛ ملفات الواجهة موجودة داخل المستودع في `www/index.html` و`www/styles.css` و`www/app.js`.
+قاعدة الإنتاج المستهدفة والمعتمدة هي **Supabase project `kmsvnkjethemjvwtafgp`**، وواجهة التطبيق على فرع `migration/kmsvn-adoption` تتصل بخدمة `souqstyle-api` المنشورة في هذا المشروع بالإصدار **5**.
 
-- معرّف Android: `com.souqstyle.marketplace`
-- ملف إعداد Capacitor: `capacitor.config.json`، ويستخدم `webDir: www` من دون `server.url`.
-- الخلفية الحالية: Supabase project `cceszlvajepbwfqfzphj`.
-- واجهة API النشطة: `anqah-api` الإصدار 57.
-- الجلسات: رمز جلسة مخصص عبر ترويسة HTTPS باسم `x-anqah-token`.
-- الحسابات والمنتجات والسلة والطلبات والمتاجر والعمولات تبقى في قاعدة البيانات الحالية؛ لم تُنشأ قاعدة بديلة ولم تُنقل سجلات الإنتاج إلى GitHub.
+- معرّف Android: `com.souqstyle.marketplace`.
+- واجهة Android المحلية داخل `www/` ومبنية باستخدام Capacitor.
+- عنوان الخدمة: `https://kmsvnkjethemjvwtafgp.supabase.co/functions/v1/souqstyle-api`.
+- المصادقة: Supabase Auth، Bearer access token، وتجديد الجلسة باستخدام refresh token.
+- بيانات الحساب والصورة الشخصية وكلمة المرور تُدار عبر Supabase Auth و`profiles` وStorage الخاص، مع حماية حقول الدور والمطوّر والاعتماد.
+- عزل بيانات كل متجر وصلاحيات الفريق تفرضها سياسات RLS ودوال KMSVN، وليس إخفاء عناصر الواجهة فقط.
+- الأدوار تشمل المبيعات والتسويق وخدمة العملاء والتوصيل، مع تقييد موظف التوصيل بالطلبات ذات الشحنات المسندة إليه.
 
-## تنزيل Android
+**حد مهم:** فرع `migration/kmsvn-adoption` يحتوي على تحويل العميل إلى KMSVN. أما `main` والإصدار العام Build 57 فما زالا يمثلان APK السابق المتصل بمشروع `cceszlvajepbwfqfzphj`. لم يُنشر بعد APK عام مبني على KMSVN. لا تعتبر Build 57 النسخة المحولة إلى قاعدة KMSVN.
 
-**أحدث إصدار مستقل — Build 14:**
+### آخر APK عام منشور — النسخة السابقة فقط
 
-https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-14/Souq-Style-Android.apk
+[Souq-Style-Android.apk — Build 57](https://github.com/Abomoh2027/SouqStyle-Android/releases/download/souq-style-android-build-57/Souq-Style-Android.apk)
 
-صفحة الإصدارات:
-https://github.com/Abomoh2027/SouqStyle-Android/releases
+[فتح سجل Build 57](https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/50929728308)
 
-سجل البناء الناجح:
-https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
+هذه النسخة منشورة بنجاح، لكنها تستخدم الخلفية القديمة؛ تُذكر هنا للتوثيق فقط، وليست إصدار KMSVN.
 
-تم بناء APK بنجاح وجرى التحقق من وجود ملفات الواجهة الثلاثة داخله، ومن أن إعداد Capacitor المضمّن لا يحتوي على رابط موقع Floot. حجم APK حوالي 4.08 MB. هذه نسخة Debug للتثبيت المباشر وليست إصدار Google Play production.
+### المطوّر وتفعيل الحساب
 
-## التثبيت ومشكلة توقيع التحديث
+البريد `eng.allessani2027@gmail.com` موجود في قائمة مطوّري KMSVN المسموحين. لا يوجد له حتى الآن سجل Auth/Profile في المشروع المستهدف. يُنشأ الحساب من واجهة التسجيل ثم يجب تأكيد ملكية البريد عبر رسالة التحقق؛ عند تأكيد البريد يرفع المشغّل المحمي الحساب إلى مطوّر النظام. لا تُخزّن كلمة مرور ثابتة في التطبيق أو GitHub، ولا تُمنح صلاحيات المطوّر قبل التحقق.
 
-سجل Build 14 يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 14 فوق نسخة سابقة موقعة بمفتاح مختلف.
+### ما تبقى قبل الإصدار العام
 
-عند الانتقال من Build 7 إلى Build 14، قد يلزم إزالة النسخة القديمة من الهاتف أولاً ثم تثبيت Build 14. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
+1. إكمال البناء السحابي والاختبارات على فرع الترحيل.
+2. تجربة تسجيل الدخول والتسجيل وتحديث الجلسة والصورة وكلمة المرور بحسابات اختبار مؤكدة.
+3. اختبار حدود الصلاحيات بين متجرين، وبين العميل والبائع والمبيعات والتسويق وخدمة العملاء والتوصيل.
+4. مراجعة بيانات حساب المطوّر ومتاجره القديمة قبل أي ترحيل للسجلات من `ccesz...`؛ لا تتم مطابقة المتاجر بالاسم فقط.
+5. بعد النجاح، دمج الفرع إلى `main` وإصدار APK جديد متصل بـ KMSVN.
+
+---
+
+## سجل التثبيت وتوقيع APK السابق
+
+سجل Build 14 التاريخي يذكر أن سر التوقيع الثابت `ANDROID_DEBUG_KEYSTORE_BASE64` غير مضبوط. لذلك يستخدم GitHub مفتاح Debug مؤقتاً، وقد يرفض Android تثبيت Build 14 فوق نسخة سابقة موقعة بمفتاح مختلف.
+
+كانت هناك مشكلة توقيع تاريخية عند الانتقال من Build 7 إلى Build 14. أما أول تحديث من Build 14 إلى بناء لاحق بمفتاح مختلف فقد يتطلب إزالة النسخة القديمة مرة واحدة. إزالة التطبيق تمسح بياناته المحلية على الهاتف، بما فيها رمز الدخول المخزن محلياً وسلة الضيف؛ أما الحسابات والطلبات والمنتجات والبيانات المحفوظة في Supabase فتبقى كما هي، وستحتاج إلى تسجيل الدخول مجدداً.
 
 لمنع تكرار ذلك في إصدارات APK القادمة، جهّز مفتاح Debug ثابتاً مرة واحدة على Windows:
 
@@ -195,14 +206,15 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - لم تُضف أي خدمة بناء مدفوعة أو اشتراك خارجي.
 
 
-## KMSVN production database adoption — in progress
+## KMSVN production database — implementation status
 
 The selected target production database is `kmsvnkjethemjvwtafgp`
-(`https://kmsvnkjethemjvwtafgp.supabase.co`). Its schema is different from the
-current standalone Android API contract, so Build 57 remains connected to the
-previous `cceszlvajepbwfqfzphj` project until the KMSVN API adapter and client
-contract are completed and verified. Do not change only the project URL in
-`www/app.js`; that would break authentication and marketplace operations.
+(`https://kmsvnkjethemjvwtafgp.supabase.co`). The migration branch client now
+uses the KMSVN-native `souqstyle-api` (deployed version 5) and the target
+project's Auth/RLS model. The public Build 57 APK on `main` still uses the
+previous `cceszlvajepbwfqfzphj` backend until this branch passes cloud and
+permission tests and is merged. Do not replace only the API URL; the auth
+contract, session refresh, profile, catalog, orders and workspace data differ.
 
 ### Applied KMSVN database work
 
@@ -259,18 +271,12 @@ contract are completed and verified. Do not change only the project URL in
 - Assigned delivery staff can update shipment status; cross-store shipment assignment remains limited to the store owner/authorized shipment manager or full platform admin.
 - Admin dashboard store reads now use the target `stores` columns; commission aggregates are intentionally withheld until the ledger's exact financial fields are verified.
 
-### Remaining cutover requirements
+### Remaining release requirements
 
-1. Design and deploy an API compatible with the KMSVN schema and its existing
-   Auth/RLS model; do not reuse the old custom `anqah-api` against the new schema.
-2. Verify the developer's identity in the new Supabase Auth project before
-   setting protected developer flags or granting platform-wide permissions.
-3. Reconcile the old project account's stores, team memberships, products, and
-   order history before migrating any of those records. Existing records in
-   either project must not be overwritten by name-only matching.
-4. Connect the Android client to the new API, add secure profile/password and
-   avatar flows, wire payment proofs/returns, then run permission and
-   cross-store isolation tests before publishing a new APK.
-
-This branch documents the database adoption in progress; it does not claim that
-the Build 57 APK has already been switched to KMSVN.
+1. Complete branch cloud-build checks and end-to-end testing against KMSVN.
+2. Create and verify the allowlisted developer Auth identity; never bypass
+   email verification or hardcode a bootstrap password.
+3. Reconcile the old CCE account's stores, team memberships, products and order
+   history before migrating records. Do not match stores by name alone.
+4. After the cross-store and role tests pass, merge the branch into `main` and
+   publish a new KMSVN APK. Build 57 remains the previous CCE-connected APK.
