@@ -659,6 +659,25 @@
     </form>`);
   }
 
+  function renderSystemAdminAssignment() {
+    if (!isDeveloper()) return "";
+    const users=Array.isArray(state.admin?.users)?state.admin.users:[];
+    const grants=Array.isArray(state.admin?.platformGrants)?state.admin.platformGrants:[];
+    const rows=users
+      .filter(user=>!user.isDeveloper && user.status==="active" && (user.isVerified || user.emailVerified) && user.id!==state.user?.id)
+      .map(user=>{
+        const enabled=grants.some(grant=>grant.userId===user.id && grant.permissionCode==="system.admin.full");
+        return '<tr><td><strong>'+esc(user.name||user.fullName||"مستخدم")+'</strong><small class="muted">'+esc(user.email||"")+'</small></td>' +
+          '<td>'+esc(user.role||user.rawRole||"")+'</td>' +
+          '<td><span class="status-pill '+(enabled?"ok":"pending")+'">'+(enabled?"مدير نظام كامل":"حساب عادي")+'</span></td>' +
+          '<td><button class="btn small '+(enabled?"danger":"soft")+'" data-action="set-system-admin" data-user-id="'+esc(user.id)+'" data-enabled="'+(enabled?"false":"true")+'">'+(enabled?"سحب صلاحيات مدير النظام":"تعيين مدير نظام")+'</button></td></tr>';
+      }).join("");
+    return '<section class="panel"><div class="section-head"><div><span class="section-kicker">SYSTEM ADMINISTRATORS</span><h2>إدارة مديري النظام</h2><p>هذه الإدارة متاحة للمطوّر فقط. الحساب المستهدف يجب أن يكون نشطاً وبريده موثقاً.</p></div>' +
+      '<button class="btn outline small" data-action="load-system-admins">تحديث الحسابات</button></div>' +
+      (state.admin ? '<div class="data-table-wrap"><table class="data-table"><thead><tr><th>الحساب</th><th>الدور</th><th>الصلاحية</th><th>الإجراء</th></tr></thead><tbody>'+(rows||'<tr><td colspan="4">لا توجد حسابات مؤهلة حالياً.</td></tr>')+'</tbody></table></div>' : '<p class="muted">اضغط تحديث الحسابات لتحميل القائمة المؤهلة.</p>')+
+      '</section>';
+  }
+
   function renderAccount() {
     if (!state.user) return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابك في سوق ستايل</h1><p>سجّل الدخول لمتابعة طلباتك وإدارة مفضلاتك.</p></div><div class="panel" style="max-width:560px;margin:auto"><h2>مرحباً بك</h2><p>يمكنك الدخول إلى حسابك أو إنشاء حساب جديد للشراء ومتابعة الطلبات.</p><div class="form-actions"><button class="btn" data-action="login">تسجيل الدخول</button><button class="btn outline" data-action="signup">إنشاء حساب</button></div></div>`;
     const pending = state.user.accountStatus === "pending";
@@ -686,6 +705,7 @@
       </form></section>
       <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
       ${renderAddressBook()}
+      ${renderSystemAdminAssignment()}
       ${["delivery_manager","delivery_employee"].includes(state.user.role)?`<section class="panel"><h2>التوصيل والشحنات</h2><button class="btn" data-route="shipments">فتح لوحة الشحنات</button></section>`:""}
       ${state.user.role==="merchant" && state.user.accountStatus==="active" && !state.user.primaryWorkspaceId?`<section class="panel"><h2>حساب التاجر معتمد</h2><p>أنشئ متجرك الآن لإضافة المنتجات وتكوين فريق العمل وإدارة الطلبات.</p><button class="btn" data-action="create-store">إنشاء المتجر</button></section>`:""}
       ${state.user.role==="customer" && state.user.accountStatus==="active"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. تبدأ فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
@@ -1335,6 +1355,20 @@
         showPaymentProof(order);
       }
       else if (action === "request-return") showReturnForm(target.dataset.orderId,target.dataset.itemId);
+      else if (action === "load-system-admins") {
+        if (!isDeveloper()) throw new Error("هذه العملية متاحة لمطور النظام فقط.");
+        state.admin=await api("/api/admin");
+        render();
+      }
+      else if (action === "set-system-admin") {
+        if (!isDeveloper()) throw new Error("هذه العملية متاحة لمطور النظام فقط.");
+        await api("/api/admin",{method:"POST",body:{
+          action:"setSystemAdmin",userId:target.dataset.userId,enabled:target.dataset.enabled==="true",
+        }});
+        state.admin=await api("/api/admin");
+        render();
+        toast(target.dataset.enabled==="true"?"تم تعيين مدير النظام وتسجيل الصلاحية.":"تم سحب صلاحيات مدير النظام.");
+      }
       else if (action === "shipment-status") {
         await api("/api/shipments",{method:"PATCH",body:{id:target.dataset.id,status:target.dataset.status}});
         await loadShipments();
