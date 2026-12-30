@@ -378,6 +378,7 @@ async function avatarRoute(req: Request): Promise<Response> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!validImageBytes(bytes, mime)) return fail("محتوى الصورة لا يطابق نوع الملف.", 400);
   const path = ctx.auth.id + "/" + crypto.randomUUID() + "." + ext;
+  const previousPath = String(ctx.profile.avatar_url || "");
   try {
     await storageFetch(
       "/object/avatars/" + path.split("/").map(encodeURIComponent).join("/"),
@@ -388,6 +389,21 @@ async function avatarRoute(req: Request): Promise<Response> {
     );
     await rest("profiles?id=eq." + encodeURIComponent(ctx.auth.id), ctx.token, "PATCH", { avatar_url: path }, "return=minimal");
     const url = await signedAvatar(path, ctx.token);
+    if (
+      previousPath !== path
+      && previousPath.startsWith(ctx.auth.id + "/")
+      && previousPath.split("/").length === 2
+    ) {
+      try {
+        await storageFetch(
+          "/object/avatars/" + previousPath.split("/").map(encodeURIComponent).join("/"),
+          ctx.token,
+          "DELETE",
+        );
+      } catch (cleanupError) {
+        console.warn("Could not remove the previous profile avatar", cleanupError);
+      }
+    }
     return response({ ok: true, avatarUrl: url });
   } catch (error) {
     try { await storageFetch("/object/avatars/" + path.split("/").map(encodeURIComponent).join("/"), ctx.token, "DELETE"); } catch { /* best effort cleanup */ }
