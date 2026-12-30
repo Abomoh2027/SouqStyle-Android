@@ -132,6 +132,12 @@ async function userPayload(ctx: { auth: any; profile: any; token: string }): Pro
   const memberships = await rest("rpc/list_my_store_workspaces", ctx.token, "POST", {});
   const teams = Array.isArray(memberships) ? memberships : [];
   const first = teams[0] || null;
+  const systemRows = (ctx.profile.role === "admin" || ctx.profile.is_developer)
+    ? await rest("rpc/my_system_permissions", ctx.token, "POST", {})
+    : [];
+  const systemPermissions = Array.isArray(systemRows)
+    ? systemRows.map((x: any) => String(x.permission_code || "")).filter(Boolean)
+    : [];
   const permissionSet = new Set<string>();
   for (const team of teams) {
     for (const permission of (Array.isArray(team.permissions) ? team.permissions : [])) permissionSet.add(String(permission));
@@ -181,6 +187,7 @@ async function userPayload(ctx: { auth: any; profile: any; token: string }): Pro
     primaryWorkspaceId: first?.store_id || "",
     storeName: first?.store_name || "",
     permissions: [...permissionSet],
+    systemPermissions,
     storeAccess: access,
   };
 }
@@ -224,16 +231,33 @@ async function authRoute(req: Request): Promise<Response> {
     if (!email || !name || !password) return fail("أكمل الاسم والبريد وكلمة المرور.", 400);
     if (password.length < 10) return fail("استخدم كلمة مرور لا تقل عن 10 أحرف.", 400);
     try {
+      const requestedRole = ["customer","merchant","marketer"].includes(String(body.role || "customer"))
+        ? String(body.role || "customer")
+        : "customer";
       const result = await authFetch("/signup", "POST", {
         email,
         password,
         data: { full_name: name, phone },
       });
+      const allowlistedDeveloper = email === "eng.allessani2027@gmail.com";
+      if (!allowlistedDeveloper && result.user?.id) {
+        try {
+          await rest("account_requests", "", "POST", {
+            full_name: name,
+            email,
+            phone: phone || null,
+            role: requestedRole,
+            status: "pending",
+          }, "return=minimal");
+        } catch (requestError) {
+          console.error("account request insert failed", requestError);
+        }
+      }
       if (!result.session?.access_token) {
         return response({
           requiresEmailVerification: true,
           email,
-          message: "تم إنشاء طلب الحساب. افتح رسالة التحقق المرسلة إلى بريدك لإكمال التسجيل.",
+          message: "تم إنشاء الحساب. افتح رسالة التحقق المرسلة إلى بريدك، ثم انتظر اعتماد الإدارة للحساب.",
         }, 202);
       }
       const ctx = await currentUser(new Request(req.url, { headers: { Authorization: "Bearer " + result.session.access_token } }));
