@@ -479,12 +479,19 @@ async function storesRoute(req: Request): Promise<Response> {
     const governorates=await rest("ref_governorates?select=code&code=eq."+encodeURIComponent(governorateCode)+"&is_active=eq.true");
     if (!Array.isArray(governorates) || !governorates.length) return fail("المحافظة المختارة غير معتمدة.",400);
   }
+  const sellerTypes=await rest("ref_seller_types?select=code&is_active=eq.true&order=code.asc",ctx.token);
+  const sellerTypeCodes=Array.isArray(sellerTypes)?sellerTypes.map((x: any)=>String(x.code)):[];
+  if (!sellerTypeCodes.length) return fail("لا توجد أنواع متاجر مفعّلة حالياً. تواصل مع الإدارة.",409);
+  const requestedSellerType=String(body.sellerTypeCode || "");
+  const sellerTypeCode=sellerTypeCodes.includes(requestedSellerType)
+    ? requestedSellerType
+    : sellerTypeCodes[0];
   const created=await rest("stores",ctx.token,"POST",{
     owner_id:ctx.auth.id,
     name,
     description:description || null,
     phone:phone || null,
-    seller_type_code:["individual","small","medium","large"].includes(String(body.sellerTypeCode)) ? String(body.sellerTypeCode) : "individual",
+    seller_type_code:sellerTypeCode,
     governorate_code:governorateCode || null,
     address:address || city || null,
     currency_code:["YER","SAR","AED"].includes(String(body.currencyCode)) ? String(body.currencyCode) : "YER",
