@@ -976,8 +976,14 @@
     render();
   }
 
-  function showCheckout() {
+  async function showCheckout() {
     if (!state.user) return showLogin();
+    try {
+      state.checkoutOptions = await api("/api/checkout-options");
+    } catch (error) {
+      toast(error.message || "تعذر تحميل وسائل الدفع والتوصيل.",true);
+      return;
+    }
     const defaultAddress = state.addresses.find((address) => address.isDefault) || state.addresses[0] || null;
     const savedAddressSelect = state.addresses.length ? `<div class="field full"><label for="checkout-saved-address">استخدم عنواناً محفوظاً</label><select id="checkout-saved-address"><option value="">إدخال عنوان جديد</option>${state.addresses.map((address) => `<option value="${esc(address.id)}" ${address.id === defaultAddress?.id ? "selected" : ""}>${esc(address.recipientName)} · ${esc(address.city)}${address.isDefault ? " · افتراضي" : ""}</option>`).join("")}</select></div>` : `<div class="notice">يمكنك حفظ عناوينك من صفحة «حسابي» لاستخدامها في الطلبات القادمة.</div>`;
     const name = defaultAddress?.recipientName || state.user.name || "";
@@ -986,7 +992,34 @@
     const district = defaultAddress?.district || "";
     const addressLine = defaultAddress?.addressLine || "";
     const landmark = defaultAddress?.landmark || "";
-    modal("إتمام الطلب", `<div class="notice">سيتم إنشاء طلب منفصل لكل متجر في سلتك. تُحسب رسوم التوصيل حسب المدينة والمنطقة، ويُطبّق التوصيل المجاني وفق شروط المتجر والحد المعتمد.</div>${state.addresses.length && !state.addresses.some((address) => address.isDefault) ? '<div class="notice">لا يوجد عنوان افتراضي بعد؛ تم تعبئة أحدث عنوان محفوظ ويمكنك اختيار عنوان آخر.</div>' : ""}<form id="checkout-form" class="form-grid">${savedAddressSelect}<div class="field"><label>اسم المستلم</label><input id="checkout-name" name="customerName" value="${esc(name)}" required></div><div class="field"><label>رقم الهاتف</label><input id="checkout-phone" name="phone" type="tel" value="${esc(phone)}" required></div><div class="field"><label>المدينة</label><input id="checkout-city" name="city" value="${esc(city)}" required placeholder="مثال: صنعاء"></div><div class="field"><label>الحي / المنطقة</label><input id="checkout-district" name="district" value="${esc(district)}" placeholder="المنطقة"></div><div class="field full"><label>العنوان بالتفصيل</label><input id="checkout-address" name="address" value="${esc(addressLine)}" required placeholder="الشارع، الحي، رقم المنزل"></div><div class="field full"><label>علامة مميزة (اختياري)</label><input id="checkout-landmark" name="landmark" value="${esc(landmark)}"></div><div class="field full"><label>ملاحظات للمتجر (اختياري)</label><textarea name="customerNote"></textarea></div><div class="field full"><button class="btn" type="submit">تأكيد وإرسال الطلب</button></div></form>`);
+    const paymentMethods=state.checkoutOptions?.paymentMethods || [];
+    const shippingMethods=state.checkoutOptions?.shippingMethods || [];
+    const defaultPayment=paymentMethods.find(x=>x.code==="cash_on_delivery")?.code || paymentMethods[0]?.code || "";
+    const defaultShipping=shippingMethods.find(x=>x.code==="standard")?.code || shippingMethods[0]?.code || "";
+    const paymentSelect=`<div class="field"><label>طريقة الدفع</label><select name="paymentMethod" required>${paymentMethods.map(p=>`<option value="${esc(p.code)}" ${p.code===defaultPayment?"selected":""}>${esc(p.nameAr)}${p.requiresProof?" · يتطلب إثباتاً":""}</option>`).join("")}</select><small class="muted">تختلف خيارات الدفع حسب الوسائل المفعلة في المنصة.</small></div>`;
+    const shippingSelect=`<div class="field"><label>طريقة التوصيل</label><select name="shippingMethod" required>${shippingMethods.map(s=>`<option value="${esc(s.code)}" ${s.code===defaultShipping?"selected":""}>${esc(s.nameAr)} · ${Number(s.etaDays||0)} يوم</option>`).join("")}</select></div>`;
+    if (!paymentMethods.length || !shippingMethods.length) return toast("لا توجد حالياً وسائل دفع أو توصيل مفعّلة. يرجى التواصل مع الإدارة.",true);
+    modal("إتمام الطلب", `<div class="notice">سيتم إنشاء طلب منفصل لكل متجر في سلتك. تُحسب رسوم التوصيل حسب قواعد المتجر والمنطقة، ويُطبّق التوصيل المجاني عند استيفاء شروط المتجر والحد المعتمد.</div>${state.addresses.length && !state.addresses.some((address) => address.isDefault) ? '<div class="notice">لا يوجد عنوان افتراضي بعد؛ تم تعبئة أحدث عنوان محفوظ ويمكنك اختيار عنوان آخر.</div>' : ""}<form id="checkout-form" class="form-grid">${savedAddressSelect}<div class="field"><label>اسم المستلم</label><input id="checkout-name" name="customerName" value="${esc(name)}" required></div><div class="field"><label>رقم الهاتف</label><input id="checkout-phone" name="phone" type="tel" value="${esc(phone)}" required></div><div class="field"><label>المدينة</label><input id="checkout-city" name="city" value="${esc(city)}" required placeholder="مثال: صنعاء"></div><div class="field"><label>الحي / المنطقة</label><input id="checkout-district" name="district" value="${esc(district)}" placeholder="المنطقة"></div><div class="field full"><label>العنوان بالتفصيل</label><input id="checkout-address" name="address" value="${esc(addressLine)}" required placeholder="الشارع، الحي، رقم المنزل"></div><div class="field full"><label>علامة مميزة (اختياري)</label><input id="checkout-landmark" name="landmark" value="${esc(landmark)}"></div><div class="field full"><label>ملاحظات للمتجر (اختياري)</label><textarea name="customerNote"></textarea></div>${paymentSelect}${shippingSelect}<div class="field full"><button class="btn" type="submit">تأكيد وإرسال الطلب</button></div></form>`);
+  }
+
+  function showPaymentProof(order) {
+    modal("إثبات تحويل الطلب", `<div class="notice">الطلب ${esc(order.orderNumber||order.id)} · المبلغ ${money(order.total)} ${esc(order.currency||"YER")}</div><form id="payment-proof-form" class="form-grid"><input type="hidden" name="orderId" value="${esc(order.id)}"><div class="field full"><label>رقم التحويل أو المرجع (اختياري)</label><input name="referenceNo" maxlength="120"></div><div class="field full"><label>صورة أو ملف الإيصال</label><input name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small class="muted">JPG أو PNG أو WebP أو PDF، بحد أقصى 5 ميجابايت. أرسل الملف أو رقم المرجع.</small></div><div class="field full"><button class="btn" type="submit">إرسال الإثبات للمراجعة</button></div></form>`);
+  }
+
+  function showReturnForm(orderId,itemId) {
+    const reasons=state.returnReasons || [];
+    if (!reasons.length) return toast("تعذر تحميل أسباب الإرجاع المعتمدة.",true);
+    modal("طلب إرجاع منتج", `<p class="muted">يمكن تقديم طلب الإرجاع بعد تسليم الطلب. ستراجع المتجر الطلب وفق سياسة الإرجاع.</p><form id="return-form" class="form-grid"><input type="hidden" name="orderId" value="${esc(orderId)}"><input type="hidden" name="orderItemId" value="${esc(itemId)}"><div class="field full"><label>سبب الإرجاع</label><select name="reasonCode" required>${reasons.map(r=>`<option value="${esc(r.code)}">${esc(r.nameAr)}</option>`).join("")}</select></div><div class="field full"><label>تفاصيل إضافية</label><textarea name="details" maxlength="1000" placeholder="اكتب تفاصيل المشكلة أو سبب الإرجاع..."></textarea></div><div class="field full"><button class="btn" type="submit">إرسال طلب الإرجاع</button></div></form>`);
+  }
+
+  function showCreateStoreForm() {
+    modal("إنشاء متجرك", `<p class="muted">يجب أن يكون حساب التاجر معتمداً ونشطاً. ستُنشأ عضوية مالك المتجر والفرع الرئيسي تلقائياً، وتبدأ التجربة وفق إعدادات المنصة.</p><form id="store-create-form" class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="name" required minlength="2" maxlength="120"></div><div class="field"><label>رقم هاتف المتجر</label><input name="phone" type="tel" value="${esc(state.user?.phone||"")}" maxlength="24"></div><div class="field"><label>المدينة</label><input name="city" required maxlength="80"></div><div class="field full"><label>العنوان</label><input name="address" maxlength="300"></div><div class="field"><label>العملة الأساسية</label><select name="currencyCode"><option value="YER">ريال يمني</option><option value="SAR">ريال سعودي</option><option value="AED">درهم إماراتي</option></select></div><div class="field"><label>نوع المتجر</label><select name="sellerTypeCode"><option value="individual">فردي</option><option value="company">شركة</option><option value="shop">محل تجاري</option><option value="brand">علامة تجارية</option></select></div><div class="field full"><label>وصف المتجر (اختياري)</label><textarea name="description" maxlength="1000"></textarea></div><div class="field full"><button class="btn" type="submit">إنشاء المتجر</button></div></form>`);
+  }
+
+  function showTeamPermissions(member) {
+    const available=state.teamPermissions || [];
+    const selected=new Set(member.effective_permissions || []);
+    modal("صلاحيات عضو الفريق", `<p class="muted">يمكن منح الصلاحيات القابلة للتفويض فقط. لا يستطيع الموظف منح صلاحيات إدارة الفريق أو صلاحيات المنصة.</p><form id="team-permissions-form" class="form-grid"><input type="hidden" name="memberId" value="${esc(member.member_id)}"><div class="field full"><div class="check-grid">${available.map(p=>`<label class="inline-check"><input type="checkbox" name="permissions" value="${esc(p.code)}" ${selected.has(p.code)?"checked":""}> ${esc(p.nameAr)}</label>`).join("")}</div></div><div class="field full"><button class="btn" type="submit">حفظ الصلاحيات</button></div></form>`);
   }
 
   function showRequestStore() {
@@ -1120,7 +1153,7 @@
       else if (action === "cart-qty") await changeCartQuantity(target.dataset.id, Number(target.dataset.delta || 0));
       else if (action === "cart-remove") await removeCartItem(target.dataset.id);
       else if (action === "retry-guest-cart") { const result = await mergeGuestCart(); await refreshCart(); render(); toast(result.failed ? `بقي ${result.failed} عنصر محفوظاً محلياً.` : `تم دمج ${result.merged} عنصر في سلة حسابك.`); }
-      else if (action === "show-checkout") showCheckout();
+      else if (action === "show-checkout") await showCheckout();
       else if (action === "request-store") showRequestStore();
       else if (action === "open-store") {
         state.storeSlug = target.dataset.slug || "";
