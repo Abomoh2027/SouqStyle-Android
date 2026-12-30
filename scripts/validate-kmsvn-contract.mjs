@@ -11,6 +11,10 @@ const teamMigration = await readFile(
   "supabase/kmsvn-migrations/20261230163935_align_store_team_roles_and_assigned_delivery_scope_v1.sql",
   "utf8",
 );
+const developerMigration = await readFile(
+  "supabase/kmsvn-migrations/20261230171500_secure_allowlisted_developer_bootstrap_and_email_confirmation_v1.sql",
+  "utf8",
+);
 
 assert.ok(
   app.includes("https://kmsvnkjethemjvwtafgp.supabase.co/functions/v1/souqstyle-api"),
@@ -29,6 +33,13 @@ assert.ok(app.includes('api("/api/shipments"') && app.includes('api("/api/team"'
   "Delivery and team management must call their backend endpoints.");
 assert.ok(app.includes('data.action === "signup"') || app.includes('action: "signup"'),
   "The UI must retain the account registration flow.");
+assert.ok(app.includes('id="signup-password" name="password" type="password" minlength="10"')
+  && app.includes('id="signup-confirm-password" name="confirmPassword" type="password" minlength="10"'),
+  "Signup password fields must match the server's 10-character minimum.");
+assert.ok(app.includes('const form = field.closest("#login-form, #signup-form")'),
+  "Typing in the login/register form must not rebuild or hide the active dialog.");
+assert.ok(app.includes('if (feedback && !feedback.hidden) { feedback.hidden = true; feedback.textContent = ""; }'),
+  "Typing should only clear validation feedback, preserving entered account details.");
 
 assert.ok(api.includes('const BASE = (Deno.env.get("SUPABASE_URL")'), "The API must use the active Supabase project URL.");
 assert.ok(api.includes('"/user", "GET", undefined, token'), "The API must verify caller JWTs with Supabase Auth.");
@@ -47,6 +58,9 @@ for (const path of [
 }
 assert.ok(api.includes('email === "eng.allessani2027@gmail.com"'),
   "The requested developer email must be matched by the allowlist bootstrap flow.");
+assert.ok(api.includes("password.length < 10"), "KMSVN Auth signup must enforce the same minimum password length as the UI.");
+assert.ok(api.includes("بعد تأكيده ستُفعّل صلاحيات المطوّر تلقائياً"),
+  "The allowlisted developer signup response must explain email-confirmation activation.");
 assert.ok(api.includes('if (body.action==="setSystemAdmin")') && api.includes('rpc/set_system_admin_role'),
   "System-admin assignment must call the database RPC.");
 assert.match(api, /if \(!developer\) return fail\("تعيين مدير النظام متاح لمطور النظام فقط\."/,
@@ -84,5 +98,12 @@ assert.ok(teamMigration.includes("customer_service_manager") && teamMigration.in
   "The KMSVN migration must include customer-service and delivery staff roles.");
 assert.ok(teamMigration.includes("private.can_view_shipment(sh.id)"),
   "Delivery order access must be limited to assigned shipments.");
+assert.ok(developerMigration.includes("'eng.allessani2027@gmail.com'")
+  && developerMigration.includes("NEW.email_confirmed_at IS NOT NULL")
+  && developerMigration.includes("DROP TRIGGER IF EXISTS trg_auto_confirm_email"),
+  "Developer bootstrap must require verified Auth email and remove global auto-confirm.");
+assert.ok(developerMigration.includes("is_developer=true")
+  && developerMigration.includes("status='active'"),
+  "Only the verified allowlisted Auth identity may receive active developer flags.");
 
 console.log("KMSVN production API, account security, team roles, avatar storage, payment and return contracts passed.");
