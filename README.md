@@ -239,6 +239,16 @@ contract are completed and verified. Do not change only the project URL in
 - Developer provisioning migration:
   `supabase/kmsvn-migrations/20261230171500_secure_allowlisted_developer_bootstrap_and_email_confirmation_v1.sql`.
 
+
+- Added private `public.cart_items` with row-level ownership, product/store
+  active-state checks, variant-to-product integrity, quantity bounds and
+  uniqueness per user/product/variant. Anonymous access is revoked.
+- Restricted profile self-update to editable presentation/contact columns;
+  verified that authenticated users cannot update `profiles.role` or
+  `profiles.is_developer` directly.
+- Migration:
+  `supabase/kmsvn-migrations/20261230174000_restrict_profile_self_updates_and_add_private_cart_v1.sql`.
+
 ### Remaining cutover requirements
 
 1. Design and deploy an API compatible with the KMSVN schema and its existing
