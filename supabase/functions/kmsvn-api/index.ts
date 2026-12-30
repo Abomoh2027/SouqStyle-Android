@@ -60,7 +60,7 @@ async function profileFor(req: Request, userId: string, token: string) {
   const { base, apiKey } = config(req);
   const url = new URL(base + "/rest/v1/profiles");
   url.searchParams.set("id", "eq." + userId);
-  url.searchParams.set("select", "id,full_name,email,phone,avatar_url,role,status,is_developer,is_verified,preferred_lang,governorate_code,preferred_theme");
+  url.searchParams.set("select", "id,full_name,email,phone,avatar_url,role,status,is_developer,is_verified,is_deleted,email_verified,phone_verified,preferred_lang,gender_code,governorate_code,preferred_theme");
   const response = await fetch(url, {
     headers: { apikey: apiKey, Authorization: "Bearer " + token, Accept: "application/json" },
   });
@@ -69,22 +69,88 @@ async function profileFor(req: Request, userId: string, token: string) {
   return Array.isArray(rows) ? rows[0] ?? null : null;
 }
 
-function publicUser(profile: any) {
+async function signedAvatarUrl(req: Request, path: string, token: string): Promise<string> {
+  if (!path) return "";
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  const { base } = config(req);
+  const { response, payload } = await authFetch(req, "/storage/v1/object/sign/avatars/" + encoded, "POST", { expiresIn: 3600 }, token);
+  if (!response.ok) return "";
+  const signed = String(payload?.signedURL || payload?.signedUrl || "");
+  if (!signed) return "";
+  if (/^https?:\/\//i.test(signed)) return signed;
+  return base + (signed.startsWith("/storage/v1/") ? signed : "/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed));
+}
+
+async function memberAccess(req: Request, userId: string, token: string) {
+  const { base, apiKey } = config(req);
+  const url = new URL(base + "/rest/v1/store_members");
+  url.searchParams.set("user_id", "eq." + userId);
+  url.searchParams.set("is_active", "eq.true");
+  url.searchParams.set("is_deleted", "eq.false");
+  url.searchParams.set("select", "id,store_id,member_role,permissions_mode,stores(id,name,slug,governorate_code,is_active,is_deleted)");
+  const response = await fetch(url, { headers: { apikey: apiKey, Authorization: "Bearer " + token } });
+  if (!response.ok) return [];
+  const rows = await response.json().catch(() => []);
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const member of rows) {
+    if (!member?.stores || member.stores.is_deleted) continue;
+    let permissions: string[] = [];
+    if (member.member_role === "owner") {
+      permissions = ["*"];
+    } else if (member.permissions_mode === "custom") {
+      const purl = new URL(base + "/rest/v1/store_member_permissions");
+      purl.searchParams.set("member_id", "eq." + member.id);
+      purl.searchParams.set("select", "permission_code");
+      const pr = await fetch(purl, { headers: { apikey: apiKey, Authorization: "Bearer " + token } });
+      if (pr.ok) permissions = (await pr.json().catch(() => [])).map((x: any) => x.permission_code).filter(Boolean);
+    } else {
+      const purl = new URL(base + "/rest/v1/ref_member_role_permissions");
+      purl.searchParams.set("member_role", "eq." + member.member_role);
+      purl.searchParams.set("select", "permission_code");
+      const pr = await fetch(purl, { headers: { apikey: apiKey, Authorization: "Bearer " + token } });
+      if (pr.ok) permissions = (await pr.json().catch(() => [])).map((x: any) => x.permission_code).filter(Boolean);
+    }
+    out.push({
+      id: member.id,
+      storeId: member.store_id,
+      name: member.stores.name || "",
+      slug: member.stores.slug || "",
+      city: member.stores.governorate_code || "",
+      memberRole: member.member_role,
+      isOwner: member.member_role === "owner",
+      permissions: [...new Set(permissions)],
+    });
+  }
+  return out;
+}
+
+async function publicUser(req: Request, profile: any, token: string) {
   if (!profile) return null;
+  const storeAccess = await memberAccess(req, profile.id, token);
+  const preferredWorkspace = storeAccess.find((x: any) => x.isOwner) || storeAccess[0] || null;
   return {
     id: profile.id,
     name: profile.full_name || "",
     email: profile.email || "",
     phone: profile.phone || "",
-    avatarUrl: profile.avatar_url || "",
-    role: profile.role,
+    avatarUrl: await signedAvatarUrl(req, profile.avatar_url || "", token),
+    avatarPath: profile.avatar_url || "",
+    role: profile.is_developer ? "system_developer" : profile.role === "admin" ? "system_admin" : profile.role,
     status: profile.status,
+    accountStatus: profile.status,
     isDeveloper: profile.is_developer === true,
     isVerified: profile.is_verified === true,
+    emailVerified: profile.email_verified === true,
+    phoneVerified: profile.phone_verified === true,
     accessRole: profile.is_developer ? "system_developer" : profile.role === "admin" ? "system_admin" : profile.role === "merchant" ? "seller" : "customer",
     preferredLanguage: profile.preferred_lang || "ar",
-    governorate: profile.governorate_code || "",
+    genderCode: profile.gender_code || "",
+    governorateCode: profile.governorate_code || "",
     preferredTheme: profile.preferred_theme || "teal",
+    storeAccess,
+    primaryWorkspaceId: preferredWorkspace?.storeId || "",
+    storeName: preferredWorkspace?.name || "",
   };
 }
 
@@ -94,7 +160,7 @@ async function handleAuth(req: Request): Promise<Response> {
     if (!session) return json({ user: null });
     const profile = await profileFor(req, session.user.id, session.token);
     if (!profile || profile.is_deleted) return json({ user: null });
-    return json({ user: publicUser(profile), token: session.token });
+    return json({ user: await publicUser(req, profile, session.token), token: session.token });
   }
 
   if (req.method !== "POST") return fail("الطريقة غير مدعومة", 405);
@@ -119,7 +185,7 @@ async function handleAuth(req: Request): Promise<Response> {
     const profile = await profileFor(req, payload.user.id, payload.access_token);
     if (!profile || profile.is_deleted) return fail("ملف الحساب غير موجود أو غير متاح.", 403);
     if (profile.status === "suspended" || profile.status === "disabled") return fail("الحساب موقوف. يرجى التواصل مع إدارة سوق ستايل.", 403);
-    return json({ user: publicUser(profile), token: payload.access_token });
+    return json({ user: await publicUser(req, profile, payload.access_token), token: payload.access_token });
   }
 
   if (action === "signup") {
@@ -206,6 +272,21 @@ async function handleProfile(req: Request): Promise<Response> {
     if (value !== "ar" && value !== "en") return fail("لغة الحساب غير مدعومة.");
     patch.preferred_lang = value;
   }
+  if (body.preferredTheme !== undefined) {
+    const value = String(body.preferredTheme);
+    if (!["teal","rose","blue","gold","dark"].includes(value)) return fail("نسق العرض غير مدعوم.");
+    patch.preferred_theme = value;
+  }
+  if (body.genderCode !== undefined) {
+    const value = String(body.genderCode || "");
+    if (value && !["male","female","other"].includes(value)) return fail("قيمة النوع غير مدعومة.");
+    patch.gender_code = value || null;
+  }
+  if (body.governorateCode !== undefined) {
+    const value = String(body.governorateCode || "").trim();
+    if (value.length > 40) return fail("رمز المحافظة طويل أكثر من اللازم.");
+    patch.governorate_code = value || null;
+  }
   if (Object.keys(patch).length === 0) return fail("لا توجد بيانات صالحة للتحديث.");
   const { base, apiKey } = config(req);
   const url = new URL(base + "/rest/v1/profiles");
@@ -226,7 +307,64 @@ async function handleProfile(req: Request): Promise<Response> {
     return fail("تعذر تحديث الملف الشخصي. تحقق من البيانات والصلاحيات.", response.status);
   }
   const fresh = Array.isArray(result) ? result[0] : null;
-  return json({ profile: publicUser(fresh || await profileFor(req, session.user.id, session.token)) });
+  return json({ profile: await publicUser(req, fresh || await profileFor(req, session.user.id, session.token), session.token) });
+}
+
+async function handlePassword(req: Request): Promise<Response> {
+  const session = await verifiedUser(req);
+  if (!session) return fail("انتهت جلسة الدخول. سجّل الدخول مجدداً.", 401);
+  const body = await req.json().catch(() => ({}));
+  const password = String(body.password || body.newPassword || "");
+  if (password.length < 12 || password.length > 128) return fail("يجب أن تتكون كلمة المرور من 12 حرفاً على الأقل.");
+  const { response, payload } = await authFetch(req, "/auth/v1/user", "PUT", { password }, session.token);
+  if (!response.ok) return fail(payload?.msg || payload?.message || "تعذر تغيير كلمة المرور.", response.status);
+  return json({ ok: true });
+}
+
+async function handleAvatar(req: Request): Promise<Response> {
+  const session = await verifiedUser(req);
+  if (!session) return fail("سجّل الدخول أولاً.", 401);
+  const form = await req.formData();
+  const file = form.get("avatar");
+  if (!(file instanceof File)) return fail("اختر ملف صورة صالحاً.");
+  const allowed: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+  const extension = allowed[file.type];
+  if (!extension || file.size < 1 || file.size > 3 * 1024 * 1024) return fail("الصورة يجب أن تكون JPG أو PNG أو WebP وبحجم لا يتجاوز 3 ميجابايت.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const validJpeg = file.type === "image/jpeg" && bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const validPng = file.type === "image/png" && bytes.length > 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+  const validWebp = file.type === "image/webp" && bytes.length > 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
+  if (!validJpeg && !validPng && !validWebp) return fail("محتوى الصورة لا يطابق نوع الملف.");
+  const filename = crypto.randomUUID() + "." + extension;
+  const objectPath = session.user.id + "/" + filename;
+  const { base, apiKey } = config(req);
+  const uploaded = await fetch(base + "/storage/v1/object/avatars/" + objectPath.split("/").map(encodeURIComponent).join("/"), {
+    method: "POST",
+    headers: {
+      apikey: apiKey,
+      Authorization: "Bearer " + session.token,
+      "Content-Type": file.type,
+      "x-upsert": "false",
+    },
+    body: bytes,
+  });
+  const uploadPayload = await uploaded.json().catch(() => ({}));
+  if (!uploaded.ok) {
+    console.error("avatar upload failed", uploaded.status, uploadPayload);
+    return fail("تعذر رفع الصورة. تحقق من صلاحيات التخزين وحاول مجدداً.", uploaded.status);
+  }
+  const patchUrl = new URL(base + "/rest/v1/profiles");
+  patchUrl.searchParams.set("id", "eq." + session.user.id);
+  const patch = await fetch(patchUrl, {
+    method: "PATCH",
+    headers: { apikey: apiKey, Authorization: "Bearer " + session.token, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify({ avatar_url: objectPath }),
+  });
+  if (!patch.ok) {
+    console.error("avatar profile update failed", patch.status, await patch.text().catch(() => ""));
+    return fail("تم رفع الصورة لكن تعذر ربطها بالحساب. أعد المحاولة من صفحة الحساب.", patch.status);
+  }
+  return json({ avatarUrl: await signedAvatarUrl(req, objectPath, session.token), avatarPath: objectPath });
 }
 
 Deno.serve(async (req: Request) => {
@@ -236,6 +374,8 @@ Deno.serve(async (req: Request) => {
     if (url.pathname.endsWith("/health")) return json({ ok: true, service: "kmsvn-api", database: "kmsvnkjethemjvwtafgp" });
     if (url.pathname.endsWith("/api/auth")) return await handleAuth(req);
     if (url.pathname.endsWith("/api/profile")) return await handleProfile(req);
+    if (url.pathname.endsWith("/api/profile/password")) return await handlePassword(req);
+    if (url.pathname.endsWith("/api/profile/avatar")) return await handleAvatar(req);
     return fail("المسار غير موجود.", 404);
   } catch (error) {
     console.error("KMSVN API error", error);
