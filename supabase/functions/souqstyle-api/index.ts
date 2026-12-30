@@ -500,6 +500,101 @@ async function storesRoute(req: Request): Promise<Response> {
   },201);
 }
 
+
+async function shipmentsRoute(req: Request): Promise<Response> {
+  const ctx=await currentUser(req);
+  if (!ctx) return fail("سجّل الدخول أولاً.",401);
+
+  if (req.method==="GET") {
+    const rows=await rest(
+      "shipments?select=id,order_id,method_code,carrier,tracking_no,status,fee,estimated_delivery,shipped_at,delivered_at,assigned_to,assigned_by,assigned_at,created_at&is_deleted=eq.false&order=created_at.desc&limit=100",
+      ctx.token,
+    );
+    const shipmentRows=Array.isArray(rows)?rows:[];
+    const orderIds=[...new Set(shipmentRows.map((x: any)=>x.order_id).filter(Boolean))];
+    const orders=orderIds.length
+      ? await rest("orders?select=id,ref_code,store_id,customer_id,shipping_address,phone,total,currency_code,created_at&is_deleted=eq.false&id=in.("+orderIds.join(",")+")",ctx.token)
+      : [];
+    const items=orderIds.length
+      ? await rest("order_items?select=id,order_id,product_name,qty,unit_price&order_id=in.("+orderIds.join(",")+")",ctx.token)
+      : [];
+    const orderMap=new Map((orders||[]).map((o: any)=>[o.id,o]));
+    return response({
+      shipments:shipmentRows.map((s: any)=>{
+        const order: any=orderMap.get(s.order_id);
+        return {
+          id:s.id,orderId:s.order_id,orderNumber:order?.ref_code || String(s.order_id).slice(0,8),
+          storeId:order?.store_id || "",customerId:order?.customer_id || "",
+          address:order?.shipping_address || "",phone:order?.phone || "",
+          total:Number(order?.total || 0),currency:order?.currency_code || "YER",
+          methodCode:s.method_code,carrier:s.carrier || "",trackingNo:s.tracking_no || "",
+          status:s.status,fee:Number(s.fee || 0),estimatedDelivery:s.estimated_delivery || "",
+          shippedAt:s.shipped_at,deliveredAt:s.delivered_at,
+          assignedTo:s.assigned_to || "",assignedBy:s.assigned_by || "",assignedAt:s.assigned_at,
+          createdAt:s.created_at,
+          items:(items||[]).filter((it: any)=>it.order_id===s.order_id).map((it: any)=>({
+            id:it.id,title:it.product_name,quantity:Number(it.qty || 1),unitPrice:Number(it.unit_price || 0),
+          })),
+        };
+      }),
+    });
+  }
+
+  if (req.method==="POST") {
+    const body=await bodyOf(req);
+    if (body.action!=="assign") return fail("نوع العملية غير معروف.",400);
+    const shipmentId=String(body.shipmentId || "");
+    const userId=String(body.userId || "");
+    if (!isValidUuid(shipmentId) || !isValidUuid(userId)) return fail("معرّف الشحنة أو الموظف غير صحيح.",400);
+    const shipmentRows=await rest("shipments?select=id,order_id&is_deleted=eq.false&id=eq."+encodeURIComponent(shipmentId),ctx.token);
+    const shipment=Array.isArray(shipmentRows)?shipmentRows[0]:null;
+    if (!shipment) return fail("الشحنة غير موجودة أو غير متاحة.",404);
+    const orderRows=await rest("orders?select=id,store_id&is_deleted=eq.false&id=eq."+encodeURIComponent(shipment.order_id),ctx.token);
+    const order=Array.isArray(orderRows)?orderRows[0]:null;
+    if (!order) return fail("الطلب المرتبط بالشحنة غير متاح.",404);
+    const teams=await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    const member=(Array.isArray(teams)?teams:[]).find((x: any)=>x.store_id===order.store_id);
+    const canManage=!!member && (member.is_owner || (member.permissions||[]).includes("shipments.manage"));
+    if (!canManage && !ctx.profile.is_developer) return fail("لا تملك صلاحية إسناد الشحنات في هذا المتجر.",403);
+    await rest("shipments?id=eq."+encodeURIComponent(shipmentId),ctx.token,"PATCH",{assigned_to:userId},"return=minimal");
+    return response({ok:true,assignedTo:userId});
+  }
+
+  if (req.method==="PATCH") {
+    const body=await bodyOf(req);
+    const shipmentId=String(body.id || body.shipmentId || "");
+    const status=String(body.status || "");
+    if (!isValidUuid(shipmentId)) return fail("معرّف الشحنة غير صحيح.",400);
+    if (!["packed","shipped","delivered","returned"].includes(status)) return fail("حالة الشحنة غير مسموحة.",400);
+    const rows=await rest("shipments?select=id,order_id&is_deleted=eq.false&id=eq."+encodeURIComponent(shipmentId),ctx.token);
+    const shipment=Array.isArray(rows)?rows[0]:null;
+    if (!shipment) return fail("الشحنة غير موجودة أو غير متاحة.",404);
+    const orderRows=await rest("orders?select=id,store_id&is_deleted=eq.false&id=eq."+encodeURIComponent(shipment.order_id),ctx.token);
+    const order=Array.isArray(orderRows)?orderRows[0]:null;
+    if (!order) return fail("الطلب المرتبط بالشحنة غير متاح.",404);
+    const teams=await rest("rpc/list_my_store_workspaces",ctx.token,"POST",{});
+    const member=(Array.isArray(teams)?teams:[]).find((x: any)=>x.store_id===order.store_id);
+    const permissions=new Set(Array.isArray(member?.permissions)?member.permissions:[]);
+    const manager=!!member && (member.is_owner || permissions.has("shipments.manage"));
+    const patch: Record<string,unknown>={status};
+    if (manager) {
+      if (body.carrier!==undefined) patch.carrier=String(body.carrier||"").slice(0,120) || null;
+      if (body.trackingNo!==undefined) patch.tracking_no=String(body.trackingNo||"").slice(0,120) || null;
+      if (body.estimatedDelivery!==undefined) {
+        const date=String(body.estimatedDelivery||"");
+        if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("تاريخ التسليم المتوقع غير صحيح.",400);
+        patch.estimated_delivery=date || null;
+      }
+    } else if (body.carrier!==undefined || body.trackingNo!==undefined || body.estimatedDelivery!==undefined) {
+      return fail("موظف التوصيل يستطيع تحديث الحالة فقط. تغيير بيانات الإسناد أو الناقل متاح للمدير.",403);
+    }
+    await rest("shipments?id=eq."+encodeURIComponent(shipmentId),ctx.token,"PATCH",patch,"return=minimal");
+    return response({ok:true,status});
+  }
+
+  return fail("الطريقة غير مدعومة",405);
+}
+
 async function reviewsRoute(req: Request): Promise<Response> {
   if (req.method === "GET") {
     const url=new URL(req.url);
@@ -1498,6 +1593,7 @@ async function route(req: Request): Promise<Response> {
     if (path === "/api/notifications") return await notificationsRoute(req);
     if (path === "/api/addresses") return await addressesRoute(req);
     if (path === "/api/orders") return await ordersRoute(req,url);
+    if (path === "/api/shipments") return await shipmentsRoute(req);
     if (path === "/api/checkout-options") return await checkoutOptionsRoute(req);
     if (path === "/api/stores") return await storesRoute(req);
     if (path === "/api/reviews") return await reviewsRoute(req);
