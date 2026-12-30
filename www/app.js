@@ -657,6 +657,64 @@
       ${renderAddressBook()}
       ${state.user.role==="customer" && state.user.accountStatus==="active"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. تبدأ فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
+
+  function showProductEditor(product) {
+    if (!product) return;
+    const category=product.category || "clothes";
+    const subcategories=PRODUCT_SUBCATEGORIES[category] || PRODUCT_SUBCATEGORIES.clothes;
+    const variantsText=(product.variants||[]).map(v=>[
+      v.sizeLabel || "-",
+      v.colorLabel || "-",
+      Number(v.stockQuantity||0),
+      v.colorHex || "",
+      v.sku || "",
+    ].join(" | ")).join("\n");
+    modal("تعديل المنتج", \`<form id="product-edit-form" class="form-grid">
+      <input type="hidden" name="id" value="\${esc(product.id)}">
+      <div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150" value="\${esc(product.title||"")}"></div>
+      <div class="field"><label>السعر الحالي</label><input name="price" type="number" min="1" required value="\${Number(product.price||0)}"></div>
+      <div class="field"><label>السعر قبل الخصم</label><input name="oldPrice" type="number" min="0" value="\${product.oldPrice===null||product.oldPrice===undefined?"":Number(product.oldPrice)}"></div>
+      <div class="field"><label>المخزون العام</label><input name="stock" type="number" min="0" value="\${Number(product.stock||0)}"></div>
+      <div class="field"><label>التصنيف</label><select id="edit-product-category" name="category">\${Object.entries({clothes:"ملابس وأزياء",shoes:"أحذية",bags:"حقائب وشنط",furnishings:"مفروشات وأثاث",home:"أدوات منزلية",cosmetics:"جمال وعطور",accessories:"إكسسوارات"}).map(([v,n])=>\`<option value="\${v}" \${v===category?"selected":""}>\${n}</option>\`).join("")}</select></div>
+      <div class="field"><label>التصنيف الفرعي</label><select id="edit-product-subcategory" name="categorySlug">\${subcategories.map(([slug,label])=>\`<option value="\${esc(slug)}" \${slug===product.categorySlug?"selected":""}>\${esc(label)}</option>\`).join("")}</select></div>
+      <div class="field full"><label>صور جديدة من الهاتف (اختياري)</label><input id="edit-product-images-input" name="productImages" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="muted">حتى 3 صور. عند عدم اختيار صور جديدة ستبقى الصور الحالية.</small><div class="product-image-preview review-upload-preview"></div></div>
+      <div class="field full"><label>رابط الصورة الرئيسية الحالية</label><input name="imageUrl" type="url" value="\${esc(product.imageUrl||"")}" placeholder="https://..."></div>
+      <div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">\${esc(variantsText)}</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>
+      <div class="field full"><label>الوصف</label><textarea name="description" rows="4">\${esc(product.description||"")}</textarea></div>
+      <div class="field full"><button class="btn" type="submit">حفظ تعديلات المنتج</button></div>
+    </form>\`);
+  }
+
+  function renderTeamPanel() {
+    const storeId=state.user?.primaryWorkspaceId || "";
+    const access=(state.user?.storeAccess||[]).find(x=>x.storeId===storeId);
+    const platformAdmin=isDeveloper() || state.user?.systemPermissions?.includes("system.admin.full");
+    const isOwner=!!access?.isOwner;
+    if (!storeId || (!isOwner && !platformAdmin)) return "";
+    const delegationEnabled=!!state.storeTeam?.[0]?.delegation_enabled;
+    const roles=[
+      ["sales_manager","مدير المبيعات"],["sales_staff","موظف المبيعات"],
+      ["marketing_manager","مدير التسويق"],["marketing_staff","موظف التسويق"],
+      ["customer_service_manager","مدير خدمة العملاء"],["customer_service_staff","موظف خدمة العملاء"],
+      ["delivery_manager","مدير التوصيل"],["delivery_staff","موظف التوصيل"],
+      ["cashier","أمين صندوق"],["inventory","مسؤول المخزون"],["support","الدعم"],
+    ];
+    const members=(state.storeTeam||[]).filter(m=>m.member_role!=="owner");
+    const rows=members.map(member=>{
+      const id=member.id || member.member_id;
+      const name=member.full_name || member.name || member.email || "عضو فريق";
+      const permissions=member.effective_permissions || member.permissions || [];
+      return \`<tr><td><strong>\${esc(name)}</strong><small class="muted">\${esc(member.email||"")}</small></td><td>\${esc(member.member_role||"")}</td><td><small>\${permissions.map(p=>esc(p)).join("، ")||"صلاحيات الدور"}</small></td><td><span class="status-pill \${member.is_active?"ok":"no"}">\${member.is_active?"نشط":"موقوف"}</span></td><td><div class="request-actions"><button class="btn outline small" data-action="team-edit-permissions" data-member-id="\${esc(id)}">الصلاحيات</button><button class="btn small \${member.is_active?"danger":"soft"}" data-action="team-toggle" data-member-id="\${esc(id)}" data-active="\${member.is_active?"false":"true"}">\${member.is_active?"إيقاف":"تفعيل"}</button></div></td></tr>\`;
+    }).join("");
+    const permissionChecks=(state.teamPermissions||[]).map(p=>\`<label class="inline-check"><input type="checkbox" name="permissions" value="\${esc(p.code)}"> \${esc(p.nameAr)}</label>\`).join("");
+    return \`<section class="panel"><div class="section-head"><div><span class="section-kicker">STORE TEAM</span><h2>فريق المتجر</h2><p>إضافة الموظفين وتحديد صلاحياتهم داخل هذا المتجر فقط.</p></div><button class="btn outline small" data-action="reload-team">تحديث</button></div>
+      <div class="notice">\${delegationEnabled?"التفويض مفعّل؛ يمكن إدارة الأدوار والصلاحيات القابلة للتفويض.":"التفويض غير مفعّل. فعّله قبل إضافة أعضاء الفريق."}</div>
+      <div class="form-actions"><button class="btn soft small" data-action="toggle-team-delegation" data-enabled="\${delegationEnabled?"false":"true"}">\${delegationEnabled?"إيقاف التفويض":"تفعيل التفويض"}</button></div>
+      \${delegationEnabled?\`<form id="team-member-form" class="form-grid"><div class="field"><label>البريد الإلكتروني للموظف</label><input name="email" type="email" required></div><div class="field"><label>نوع الحساب داخل المتجر</label><select name="memberRole" required>\${roles.map(([v,n])=>\`<option value="\${v}">\${n}</option>\`).join("")}</select></div><div class="field full"><details><summary>تخصيص الصلاحيات (اختياري)</summary><div class="check-grid">\${permissionChecks}</div><small class="muted">عند عدم اختيار أي صلاحية سيُستخدم نموذج صلاحيات الدور الافتراضي.</small></details></div><div class="field full"><button class="btn" type="submit">إضافة الموظف إلى المتجر</button></div></form>\`: \`<p class="muted">لا يمكن إضافة موظفين قبل تفعيل التفويض.</p>\`}
+      <div class="data-table-wrap"><table class="data-table"><thead><tr><th>الموظف</th><th>الدور</th><th>الصلاحيات الفعلية</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>\${rows||\`<tr><td colspan="5">لا يوجد موظفون تابعون لهذا المتجر.</td></tr>\`}</tbody></table></div>
+    </section>\`;
+  }
+
   function renderSeller() {
     const products = state.products.filter((p) => !!state.user?.primaryWorkspaceId && p.storeId === state.user.primaryWorkspaceId);
     const canManage = state.user?.permissions?.includes("products.manage") || isDeveloper();
@@ -684,24 +742,25 @@
               : `<small class="muted">تتطلب صلاحية inventory.manage</small>`;
             return `<tr class="variant-stock-row"><td>↳ ${esc(label)}</td><td>—</td><td><strong>${Number(v.stockQuantity || 0)}</strong></td><td>${v.sku ? `SKU: ${esc(v.sku)}` : "—"}</td><td>${controls}</td></tr>`;
           }).join("");
-          return `<tr class="seller-product-row"><td><strong>${esc(p.title)}</strong></td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${variants.length === 1 && variants[0].isProductStock ? "مخزون عام" : Number(p.variants?.length || 0) + " متغير"}</td><td>${p.isPublished ? "منشور" : "مسودة"}</td></tr>${detailRows}`;
+          return `<tr class="seller-product-row"><td><strong>${esc(p.title)}</strong></td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${variants.length === 1 && variants[0].isProductStock ? "مخزون عام" : Number(p.variants?.length || 0) + " متغير"}</td><td>${p.isPublished ? "منشور" : "مسودة"} ${canManage?`<button class="btn outline small" data-action="edit-store-product" data-product-id="${esc(p.id)}">تعديل</button>`:""}</td></tr>${detailRows}`;
         }).join("")}</tbody></table></div>`
       : `<div class="empty-state"><strong>لا توجد منتجات منشورة لهذا المتجر بعد</strong><p>ستظهر المنتجات هنا بعد حفظها ونشرها.</p></div>`;
     const canViewInventory = isDeveloper() || state.user?.permissions?.includes("inventory.view") || state.user?.permissions?.includes("inventory.manage");
     const discrepancyPanel = !canViewInventory ? "" : state.inventoryReportError
       ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>مطابقة المخزون</h2></div><button class="text-link" data-action="reload-inventory-report">إعادة المحاولة</button></div><div class="notice">${esc(state.inventoryReportError)}</div></section>`
-      : `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>فروقات رصيد الكتالوج والفروع</h2><p>${state.inventoryDiscrepancies.length ? `${state.inventoryDiscrepancies.length} حالة تحتاج مراجعة` : "لا توجد فروقات مسجلة"}</p></div><button class="text-link" data-action="reload-inventory-report">تحديث التقرير</button></div>${state.inventoryDiscrepancies.length
-          ? `<div class="notice">هذا التقرير للقراءة فقط. لا تتم تسوية الفروقات تلقائياً؛ راجع الكميات واعتمد التعديل من أدوات المخزون بعد التحقق الفعلي.</div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج / المتغير</th><th>رصيد الكتالوج</th><th>مجموع الفروع</th><th>الفرق</th></tr></thead><tbody>${state.inventoryDiscrepancies.map((item) => {
+      : `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>مطابقة رصيد المنتج والمتغيرات</h2><p>${state.inventoryDiscrepancies.length ? `${state.inventoryDiscrepancies.length} حالة تحتاج مراجعة` : "لا توجد فروقات مسجلة"}</p></div><button class="text-link" data-action="reload-inventory-report">تحديث التقرير</button></div>${state.inventoryDiscrepancies.length
+          ? `<div class="notice">هذا التقرير للقراءة فقط. لا تتم تسوية الفروقات تلقائياً؛ راجع الكميات واعتمد التعديل من أدوات المخزون بعد التحقق الفعلي.</div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج / المتغير</th><th>رصيد الكتالوج</th><th>مجموع المتغيرات</th><th>الفرق</th></tr></thead><tbody>${state.inventoryDiscrepancies.map((item) => {
               const diff = Number(item.branch_stock || 0) - Number(item.catalog_stock || 0);
               return `<tr><td><strong>${esc(item.product_name || "منتج")}</strong><small class="muted">${esc(item.variant_label || "مخزون عام")}</small></td><td>${Number(item.catalog_stock || 0)}</td><td>${Number(item.branch_stock || 0)}</td><td><span class="status-pill ${diff > 0 ? "pending" : "no"}">${diff > 0 ? "+" : ""}${diff}</span></td></tr>`;
             }).join("")}</tbody></table></div>`
-          : `<div class="success-box">أرصدة الكتالوج ومجموع مخزون الفروع متطابقة لهذا المتجر.</div>`}</section>`;
+          : `<div class="notice">لا توجد فروقات بين رصيد المنتج ومجموع المتغيرات وفق البيانات الحالية.</div>`}</section>`;
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
       ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select id="product-category" name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field"><label for="product-subcategory">التصنيف الفرعي</label><select id="product-subcategory" name="categorySlug">${PRODUCT_SUBCATEGORIES.clothes.map(([slug,label],index)=>`<option value="${esc(slug)}" ${index===0?"selected":""}>${esc(label)}</option>`).join("")}</select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
       ${discrepancyPanel}
+      ${renderTeamPanel()}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE ORDERS</span><h2>طلبات المتجر</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${renderOrders(state.sellerOrders,true)}</section>`;
   }
 
