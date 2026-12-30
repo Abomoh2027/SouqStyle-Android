@@ -346,7 +346,7 @@ async function avatarRoute(req: Request): Promise<Response> {
       "/object/avatars/" + path.split("/").map(encodeURIComponent).join("/"),
       ctx.token,
       "POST",
-      bytes,
+      new Blob([bytes], { type: mime }),
       mime,
     );
     await rest("profiles?id=eq." + encodeURIComponent(ctx.auth.id), ctx.token, "PATCH", { avatar_url: path, updated_at: new Date().toISOString() }, "return=minimal");
