@@ -193,3 +193,44 @@ https://github.com/Abomoh2027/SouqStyle-Android/actions/runs/49692358614
 - يحاول سير العمل استعادة مفتاح توقيع Debug من GitHub Actions cache للمحافظة على توقيع ثابت بين عمليات البناء. لا يُعد هذا توقيع متجر Google Play.
 - قد يتطلب أول تحديث فوق Build 14 إزالة النسخة القديمة مرة واحدة، لأن Build 14 استخدم مفتاح Debug مؤقتًا مختلفًا. بيانات الحسابات والمنتجات والطلبات محفوظة على Supabase، لكن إزالة التطبيق تمسح بيانات الجلسة والسلة المحلية.
 - لم تُضف أي خدمة بناء مدفوعة أو اشتراك خارجي.
+
+
+## KMSVN production database adoption — in progress
+
+The selected target production database is `kmsvnkjethemjvwtafgp`
+(`https://kmsvnkjethemjvwtafgp.supabase.co`). Its schema is different from the
+current standalone Android API contract, so Build 57 remains connected to the
+previous `cceszlvajepbwfqfzphj` project until the KMSVN API adapter and client
+contract are completed and verified. Do not change only the project URL in
+`www/app.js`; that would break authentication and marketplace operations.
+
+### Applied KMSVN database work
+
+- Migration recorded in the target Supabase project:
+  `20261230163935_align_store_team_roles_and_assigned_delivery_scope_v1`.
+- Added separate least-privilege membership defaults for sales, marketing,
+  customer service, and delivery managers/staff.
+- Delivery staff read access to an order and its line items is restricted to
+  orders containing an active shipment they are assigned to, using
+  `private.can_view_shipment(shipment_id)`.
+- The migration was mirrored in
+  `supabase/kmsvn-migrations/20261230163935_align_store_team_roles_and_assigned_delivery_scope_v1.sql`
+  on branch `migration/kmsvn-adoption`.
+- The migration was guarded so it aborts if existing active memberships use
+  one of the revised roles; no existing active store membership was rewritten.
+
+### Remaining cutover requirements
+
+1. Design and deploy an API compatible with the KMSVN schema and its existing
+   Auth/RLS model; do not reuse the old custom `anqah-api` against the new schema.
+2. Verify the developer's identity in the new Supabase Auth project before
+   setting protected developer flags or granting platform-wide permissions.
+3. Reconcile the old project account's stores, team memberships, products, and
+   order history before migrating any of those records. Existing records in
+   either project must not be overwritten by name-only matching.
+4. Connect the Android client to the new API, add secure profile/password and
+   avatar flows, wire payment proofs/returns, then run permission and
+   cross-store isolation tests before publishing a new APK.
+
+This branch documents the database adoption in progress; it does not claim that
+the Build 57 APK has already been switched to KMSVN.
