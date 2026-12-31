@@ -7,7 +7,7 @@ on:
     paths:
       - 'supabase/functions/souqstyle-api/**'
       - 'supabase/kmsvn-migrations/**'
-      - 'scripts/validate-kmsvn-api-contract.mjs'
+      - 'scripts/validate-kmsvn-contract.mjs'
       - 'www/app.js'
       - '.github/workflows/kmsvn-api-check.yml'
   workflow_dispatch:
@@ -38,8 +38,87 @@ jobs:
       - name: Validate existing client contract
         run: node scripts/validate-client-contract.mjs
 
-      - name: Validate KMSVN API and client contract
-        run: node scripts/validate-kmsvn-api-contract.mjs
+      - name: Validate KMSVN API, Android client, and security contracts
+        run: npm run validate:kmsvn
 
       - name: Type-check KMSVN Edge Function
         run: deno check supabase/functions/souqstyle-api/index.ts
+
+      - name: Extract KMSVN public client configuration
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('www/app.js', 'utf8');
+          const api = source.match(/const API_BASE = "([^"]+)";/);
+          const key = source.match(/const SUPABASE_PUBLISHABLE_KEY = "([^"]+)";/);
+          if (!api || !key) throw new Error('KMSVN public API configuration is missing from www/app.js');
+          if (!api[1].startsWith('https://kmsvnkjethemjvwtafgp.supabase.co/functions/v1/souqstyle-api')) {
+            throw new Error('The mobile client is not configured for the selected KMSVN production API');
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, 'KMSVN_API_BASE=' + api[1] + '\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'KMSVN_PUBLIC_KEY=' + key[1] + '\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'KMSVN_API_BASE=' + api[1] + '\n');
+          console.log('KMSVN API URL and publishable key detected.');
+          console.log('::add-mask::' + key[1]);
+          NODE
+
+      - name: Check live KMSVN Edge Function health
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(curl --fail --silent --show-error --max-time 25 \
+            -H "apikey: $KMSVN_PUBLIC_KEY" \
+            "$KMSVN_API_BASE/health")"
+          printf '%s' "$body" | node -e '
+            let data = "";
+            process.stdin.on("data", chunk => data += chunk);
+            process.stdin.on("end", () => {
+              const health = JSON.parse(data);
+              if (health.ok !== true || health.backend !== "kmsvn-supabase-edge") {
+                console.error("Unexpected KMSVN health response:", health);
+                process.exit(1);
+              }
+              console.log("Live KMSVN Edge Function health check passed.");
+            });
+          '
+
+      - name: Check live KMSVN public catalogue
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 30 \
+            -o "$RUNNER_TEMP/kmsvn-catalog.json" -w '%{http_code}' \
+            -H "apikey: $KMSVN_PUBLIC_KEY" \
+            "$KMSVN_API_BASE/api/products")"
+          if [[ "$status" != "200" ]]; then
+            echo "Expected the live KMSVN public catalogue to return HTTP 200; got $status"
+            cat "$RUNNER_TEMP/kmsvn-catalog.json"
+            exit 1
+          fi
+          node - "$RUNNER_TEMP/kmsvn-catalog.json" <<'NODE'
+          const fs = require('node:fs');
+          const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!Array.isArray(data.products) || !Array.isArray(data.stores)) {
+            console.error('KMSVN catalogue response is missing products/stores arrays.');
+            process.exit(1);
+          }
+          console.log('Live KMSVN catalogue passed. Products:', data.products.length, 'Stores:', data.stores.length);
+          NODE
+
+      - name: Confirm private customer endpoints reject anonymous access
+        shell: bash
+        run: |
+          set -euo pipefail
+          for endpoint in cart admin team; do
+            status="$(curl --silent --show-error --max-time 25 \
+              -o "$RUNNER_TEMP/kmsvn-$endpoint-anon.json" -w '%{http_code}' \
+              -H "apikey: $KMSVN_PUBLIC_KEY" \
+              "$KMSVN_API_BASE/api/$endpoint")"
+            if [[ "$status" != "401" ]]; then
+              echo "Expected anonymous /api/$endpoint access to be rejected with HTTP 401; got $status"
+              cat "$RUNNER_TEMP/kmsvn-$endpoint-anon.json"
+              exit 1
+            fi
+          done
+          echo "Anonymous cart, admin, and team requests are rejected."

@@ -72,9 +72,6 @@ jobs:
       - name: Validate KMSVN production API and account security
         run: npm run validate:kmsvn
 
-      - name: Validate KMSVN production API and account security
-        run: npm run validate:kmsvn
-
       - name: Generate Android project
         run: npx cap add android
 
