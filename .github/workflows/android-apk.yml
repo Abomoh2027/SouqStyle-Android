@@ -3,8 +3,9 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, migration/kmsvn-adoption]
     paths:
+      - '.github/workflows/android-apk.yml'
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'
@@ -68,6 +69,9 @@ jobs:
       - name: Guard authentication dialog and catalog behavior
         run: node scripts/validate-client-contract.mjs
 
+      - name: Validate KMSVN production API and account security
+        run: npm run validate:kmsvn
+
       - name: Generate Android project
         run: npx cap add android
 
@@ -89,6 +93,7 @@ jobs:
           retention-days: 30
 
       - name: Publish permanent GitHub download
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: souq-style-android-build-${{ github.run_number }}
@@ -98,14 +103,13 @@ jobs:
 
             - اسم الملف: Souq-Style-Android.apk
             - الواجهة مضمّنة من مجلد www/ ولا تستخدم رابط Floot بعيداً أو server.url.
-            - يتصل التطبيق بمشروع Supabase الحالي عبر API anqah-api ومفتاح النشر العام apikey والجلسة المخصصة x-anqah-token.
-            - يدعم إنشاء المنتج مع خيارات مقاس/لون ومخزون لكل تركيبة.
-            - يدعم زيادة/نقص مخزون المتغيرات عبر سجل الحركات وصلاحية inventory.manage.
-            - يعرض تقرير فروقات مخزون المتجر للقراءة فقط عبر inventory.view؛ لا يقوم بتسوية تلقائية.
+            - قاعدة الإنتاج: Supabase KMSVN project kmsvnkjethemjvwtafgp.
+            - واجهة الخدمة: souqstyle-api؛ المصادقة عبر Supabase Auth Bearer JWT مع refresh token.
+            - صلاحيات المطور ومدير النظام والفريق والمتجر تُقرأ وتُفرض في قاعدة البيانات وRLS، ولا تُمنح من الواجهة.
+            - يدعم الملف الشخصي وكلمة المرور والصورة الخاصة، والمنتجات والسلة والطلبات والشحنات والمدفوعات والمرتجعات حسب المسارات المتاحة في الخدمة.
             - يلزم الإنترنت للبيانات الحية والصور البعيدة.
-            - مفتاح توقيع Debug يُحفظ في GitHub Actions cache للمحافظة على قابلية تثبيت التحديثات؛ أول تحديث فوق Build 14 قد يتطلب إزالة النسخة القديمة مرة واحدة.
+            - مفتاح توقيع Debug يُحفظ في GitHub Actions cache؛ قد يتطلب أول تحديث من APK موقّع بمفتاح مختلف إزالة النسخة القديمة مرة واحدة.
             - نسخة Capacitor Debug للاختبار، وليست تطبيق Kotlin أصلياً أو إصدار Google Play production.
-            - عند غياب سر ANDROID_DEBUG_KEYSTORE_BASE64 قد يختلف توقيع Debug بين البناءات، وقد يتطلب التحديث إزالة النسخة السابقة مرة واحدة.
           files: Souq-Style-Android.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

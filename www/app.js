@@ -2,14 +2,16 @@
 (() => {
   "use strict";
 
-  const API_BASE = "https://cceszlvajepbwfqfzphj.supabase.co/functions/v1/anqah-api";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3msNnZ2DL8QA73ckYZnQnQ_zggoKLzX";
+  const API_BASE = "https://kmsvnkjethemjvwtafgp.supabase.co/functions/v1/souqstyle-api";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_xN4_HPg5htM_4eRZ_LEf3w_wE1nACNy";
   const TOKEN_KEY = "souq-style-app-session";
+  const REFRESH_TOKEN_KEY = "souq-style-refresh-token";
   const LANG_KEY = "souq-style-language";
   const GUEST_CART_KEY = "souq-style-guest-cart";
 
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
+    refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY) || "",
     user: null,
     language: localStorage.getItem(LANG_KEY) || "ar",
     route: "home",
@@ -27,6 +29,14 @@
     unread: 0,
     admin: null,
     adminReviews: null,
+    storeTeam: [],
+    storeDelegationEnabled: false,
+    teamPermissions: [],
+    checkoutOptions: null,
+    paymentProofQueue: [],
+    shipments: [],
+    returns: [],
+    returnReasons: [],
     category: "all",
     subcategory: "",
     sortBy: "newest",
@@ -133,17 +143,34 @@
   }
 
   async function api(path, options = {}) {
-    const headers = { ...(options.headers || {}) };
-    headers.apikey = SUPABASE_PUBLISHABLE_KEY;
-    if (state.token) headers["x-anqah-token"] = state.token;
+    const headers = { ...(options.headers || {}), apikey: SUPABASE_PUBLISHABLE_KEY };
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
     if (options.body !== undefined && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
-    const response = await fetch(`${API_BASE}${path}`, {
-      method: options.method || "GET",
-      headers,
-      body: options.body === undefined ? undefined : (options.body instanceof FormData ? options.body : JSON.stringify(options.body)),
+    const send = async (targetPath, targetOptions, targetHeaders) => fetch(`${API_BASE}${targetPath}`, {
+      method: targetOptions.method || "GET",
+      headers: targetHeaders,
+      body: targetOptions.body === undefined ? undefined : (targetOptions.body instanceof FormData ? targetOptions.body : JSON.stringify(targetOptions.body)),
       cache: "no-store",
       credentials: "omit",
     });
+    let response = await send(path, options, headers);
+    if (response.status === 401 && state.refreshToken && !options.__retried) {
+      try {
+        const refreshHeaders = { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" };
+        const refreshedResponse = await send("/api/auth", {
+          method: "POST",
+          body: { action: "refresh", refreshToken: state.refreshToken },
+        }, refreshHeaders);
+        const refreshed = await refreshedResponse.json().catch(() => ({}));
+        if (refreshedResponse.ok && refreshed.token) {
+          setAuth(refreshed);
+          return api(path, { ...options, __retried: true });
+        }
+      } catch (refreshError) {
+        console.warn("Session refresh failed", refreshError);
+      }
+      clearAuth();
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(payload.error || payload.message || `HTTP ${response.status}`);
@@ -156,13 +183,17 @@
   function setAuth(payload) {
     state.user = payload?.user || null;
     state.token = payload?.token || state.token;
+    state.refreshToken = payload?.refreshToken || state.refreshToken;
     if (state.token) localStorage.setItem(TOKEN_KEY, state.token);
     else localStorage.removeItem(TOKEN_KEY);
+    if (state.refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, state.refreshToken);
+    else localStorage.removeItem(REFRESH_TOKEN_KEY);
     syncHeader();
   }
 
   function clearAuth() {
     state.token = "";
+    state.refreshToken = "";
     state.user = null;
     state.cart = [];
     state.orders = [];
@@ -171,6 +202,7 @@
     state.admin = null;
     state.addresses = [];
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
     syncHeader();
   }
 
@@ -180,16 +212,18 @@
     const map = {
       system_admin: "مدير المنصة", admin: "مدير المنصة", merchant: "تاجر",
       sales_manager: "مدير مبيعات", sales_employee: "موظف مبيعات",
-      marketing_manager: "مدير تسويق", marketing_employee: "موظف تسويق", customer: "عميل",
+      marketing_manager: "مدير تسويق", marketing_employee: "موظف تسويق",
+      customer_service_manager: "مدير خدمة العملاء", customer_service_employee: "موظف خدمة العملاء",
+      delivery_manager: "مدير التوصيل", delivery_employee: "موظف التوصيل", customer: "عميل",
     };
     return map[user.role] || user.role || "مستخدم";
   }
 
   function isDeveloper() { return !!(state.user?.isDeveloper || state.user?.role === "developer"); }
   function hasPlatformRole() { return !!state.user && (isDeveloper() || ["admin", "system_admin"].includes(state.user.role)); }
-  function canOpenSeller() { return !!state.user && (["merchant", "sales_manager", "sales_employee", "marketing_manager", "marketing_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
-  function canOpenAdmin() { return hasPlatformRole() || !!state.user?.permissions?.some((code) => code.startsWith("platform.")); }
-  function canModerateProductReviews() { return isDeveloper() || !!state.user?.permissions?.includes("products.moderate"); }
+  function canOpenSeller() { return !!state.user && (["merchant","sales_manager","sales_employee","marketing_manager","marketing_employee","customer_service_manager","customer_service_employee","delivery_manager","delivery_employee"].includes(state.user.role) || !!state.user.primaryWorkspaceId); }
+  function canOpenAdmin() { return hasPlatformRole() || !!state.user?.systemPermissions?.some((code) => ["accounts.view","accounts.review","system.admin.full"].includes(code)); }
+  function canModerateProductReviews() { return false; }
   const PRODUCT_SUBCATEGORIES = {
     clothes: [
       ["women-dresses", "فساتين وملابس نسائية"],
@@ -286,7 +320,16 @@
   }
 
   async function loadSession() {
-    if (!state.token) return;
+    if (!state.token) {
+      if (state.refreshToken) {
+        try {
+          const data = await api("/api/auth", { method:"POST", body:{ action:"refresh", refreshToken:state.refreshToken } });
+          setAuth(data);
+          return;
+        } catch { clearAuth(); return; }
+      }
+      return;
+    }
     try {
       const data = await api("/api/auth");
       state.user = data.user || null;
@@ -297,15 +340,62 @@
     }
   }
 
-  async function loadProducts() {
+  async function loadProducts(scope = "public") {
     const query = new URLSearchParams();
-    if (state.category !== "all") query.set("main", state.category);
-    if (state.storeSlug) query.set("store", state.storeSlug);
-    if (state.search.trim()) query.set("q", state.search.trim().slice(0, 100));
-    if (state.subcategory) query.set("subcategory", state.subcategory);
+    if (scope === "store") {
+      query.set("scope","store");
+      if (state.user?.primaryWorkspaceId) query.set("storeId",state.user.primaryWorkspaceId);
+    } else {
+      if (state.category !== "all") query.set("main", state.category);
+      if (state.storeSlug) query.set("store", state.storeSlug);
+      if (state.search.trim()) query.set("q", state.search.trim().slice(0, 100));
+      if (state.subcategory) query.set("subcategory", state.subcategory);
+    }
     const data = await api(`/api/products${query.size ? `?${query.toString()}` : ""}`);
     state.products = Array.isArray(data.products) ? data.products : [];
-    state.stores = Array.isArray(data.stores) ? data.stores : [];
+    if (scope !== "store") state.stores = Array.isArray(data.stores) ? data.stores : [];
+  }
+
+  async function loadSellerTeam() {
+    if (!state.user?.primaryWorkspaceId) { state.storeTeam=[]; state.storeDelegationEnabled=false; return; }
+    try {
+      const [team,permissions]=await Promise.all([
+        api("/api/team?storeId="+encodeURIComponent(state.user.primaryWorkspaceId)),
+        api("/api/team?permissions=1"),
+      ]);
+      state.storeTeam=team.team || [];
+      state.storeDelegationEnabled=!!team.delegationEnabled;
+      state.teamPermissions=permissions.permissions || [];
+    } catch (error) {
+      state.storeTeam=[];
+      state.storeDelegationEnabled=false;
+      state.teamPermissions=[];
+      state.teamLoadError=error.message || "تعذر تحميل فريق المتجر";
+    }
+  }
+
+  async function loadShipments() {
+    if (!state.user) { state.shipments=[]; return; }
+    try {
+      const result=await api("/api/shipments");
+      state.shipments=result.shipments || [];
+    } catch (error) {
+      state.shipments=[];
+      state.shipmentsLoadError=error.message || "تعذر تحميل الشحنات";
+    }
+  }
+
+  async function loadReturns() {
+    if (!state.user) return;
+    try {
+      const data=await api("/api/returns?catalog=1");
+      state.returns=data.returns || [];
+      state.returnReasons=data.reasons || [];
+    } catch (error) {
+      state.returns=[];
+      state.returnReasons=[];
+      console.warn("Return requests unavailable",error);
+    }
   }
 
   async function loadPrivateData() {
@@ -407,14 +497,17 @@
         if (state.user) await refreshCart();
       } else if (route === "orders") {
         if (!state.user) return showLogin();
-        await refreshOrders(false);
+        await Promise.all([refreshOrders(false),loadReturns()]);
+      } else if (route === "shipments") {
+        if (!state.user) return showLogin();
+        await loadShipments();
       } else if (route === "seller") {
         if (!state.user) return showLogin();
-        await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]);
+        await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies(), loadSellerTeam()]);
       } else if (route === "admin") {
         if (!state.user) return showLogin();
         state.admin = await api("/api/admin");
-        await loadAdminReviews();
+        state.adminReviews = null;
       } else if (route === "notifications") {
         if (!state.user) return showLogin();
         const data = await api("/api/notifications");
@@ -485,9 +578,38 @@
 
   function renderOrders(list, seller = false) {
     if (!list.length) return `<div class="empty-state"><div style="font-size:30px">▣</div><strong>لا توجد طلبات بعد</strong><p>${seller ? "ستظهر طلبات متجرك هنا عند استلام طلب جديد." : "ستظهر طلبات الشراء التي قمت بها هنا."}</p></div>`;
-    const labels = { awaiting_confirmation:"قيد الانتظار", confirmed:"تم التأكيد", preparing:"جارٍ التجهيز", shipped:"تم الشحن", delivered:"تم التوصيل", cancelled:"ملغي" };
-    const nextStatus = { awaiting_confirmation:["confirmed","cancelled"], confirmed:["preparing","cancelled"], preparing:["shipped","cancelled"], shipped:["delivered"] };
-    return list.map((order) => `<article class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>طلب ${esc(order.orderNumber || order.id)}</h3><span class="status-pill ${order.status==="delivered"?"ok":order.status==="cancelled"?"no":"pending"}">${esc(labels[order.status] || order.status)}</span></div><p>${dateLabel(order.createdAt)} · ${esc(order.city || "")} · ${money(order.total)}</p><p>${(order.items||[]).map((i)=>`${esc(i.title)} × ${Number(i.quantity||1)}`).join("، ")}</p>${seller && nextStatus[order.status]?.length ? `<div class="request-actions">${nextStatus[order.status].map(status=>`<button class="btn small ${status==="cancelled"?"danger":"soft"}" data-action="order-status" data-id="${esc(order.id)}" data-status="${status}">${esc(labels[status])}</button>`).join("")}</div>` : ""}</article>`).join("");
+    const labels = { awaiting_confirmation:"قيد الانتظار", confirmed:"تم التأكيد", shipped:"تم الشحن", delivered:"تم التوصيل", cancelled:"ملغي" };
+    const nextStatus = { awaiting_confirmation:["confirmed","cancelled"], confirmed:["shipped","cancelled"], shipped:["delivered"] };
+    return list.map((order) => {
+      const items=(order.items||[]);
+      const returnedItems=new Set((state.returns||[]).filter(r=>r.orderId===order.id).map(r=>r.orderItemId));
+      const paymentAction=!seller && order.requiresPaymentProof
+        ? `<button class="btn soft small" data-action="submit-payment-proof" data-order-id="${esc(order.id)}">إرسال إثبات التحويل</button>` : "";
+      const returnActions=!seller && order.status==="delivered"
+        ? items.filter(i=>!returnedItems.has(i.id)).map(i=>`<button class="btn outline small" data-action="request-return" data-order-id="${esc(order.id)}" data-item-id="${esc(i.id)}">طلب إرجاع: ${esc(i.title)}</button>`).join("")
+        : "";
+      const paymentStatus=order.paymentMethod==="cash_on_delivery" ? "الدفع عند الاستلام" : (order.paymentStatus==="paid" ? "تم اعتماد الدفع" : order.paymentProofSubmitted ? "الإثبات قيد المراجعة" : "بانتظار إثبات الدفع");
+      return `<article class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h3>طلب ${esc(order.orderNumber || order.id)}</h3><span class="status-pill ${order.status==="delivered"?"ok":order.status==="cancelled"?"no":"pending"}">${esc(labels[order.status] || order.status)}</span></div><p>${dateLabel(order.createdAt)} · ${esc(order.city || "")} · ${money(order.total)}</p><p>${items.map((i)=>`${esc(i.title)} × ${Number(i.quantity||1)}`).join("، ")}</p><small class="muted">${esc(paymentStatus)}</small>${seller && nextStatus[order.status]?.length ? `<div class="request-actions">${nextStatus[order.status].map(status=>`<button class="btn small ${status==="cancelled"?"danger":"soft"}" data-action="order-status" data-id="${esc(order.id)}" data-status="${status}">${esc(labels[status])}</button>`).join("")}</div>` : ""}${paymentAction || returnActions ? `<div class="request-actions">${paymentAction}${returnActions}</div>` : ""}</article>`;
+    }).join("");
+  }
+
+  function renderShipments() {
+    if (!state.shipments.length) return '<div class="empty-state"><strong>لا توجد شحنات ظاهرة لهذا الحساب</strong><p>ستظهر هنا الشحنات التي تخص طلباتك أو المسندة إلى حسابك.</p></div>';
+    const labels={pending:"بانتظار التجهيز",packed:"جاهزة للشحن",shipped:"تم الشحن",delivered:"تم التسليم",returned:"مرتجعة"};
+    return state.shipments.map(s=>{
+      const next=s.status==="pending"?["packed"]:s.status==="packed"?["shipped"]:s.status==="shipped"?["delivered"]:[];
+      const isManager=(state.user?.permissions||[]).includes("shipments.manage") || (state.user?.storeAccess||[]).some(x=>x.isOwner);
+      const tracking=s.trackingNo?'<p>رقم التتبع: '+esc(s.trackingNo)+'</p>':"";
+      const actions=next.length?'<div class="request-actions">'+next.map(status=>'<button class="btn small soft" data-action="shipment-status" data-id="'+esc(s.id)+'" data-status="'+status+'">'+esc(labels[status])+'</button>').join("")+'</div>':"";
+      const meta=isManager?'<small class="muted">الناقل: '+esc(s.carrier||"—")+' · التسليم المتوقع: '+esc(s.estimatedDelivery||"—")+'</small>':"";
+      return '<article class="order-card"><div class="section-head"><div><strong>شحنة الطلب '+esc(s.orderNumber||s.orderId)+'</strong><p>'+esc(s.address||"")+' · '+esc(s.phone||"")+'</p></div><span class="status-pill '+(s.status==="delivered"?"ok":"pending")+'">'+esc(labels[s.status]||s.status)+'</span></div>'+tracking+meta+'<p>الرسوم: '+money(s.fee)+' · '+money(s.total)+'</p><p>'+((s.items||[]).map(i=>esc(i.title)+" × "+Number(i.quantity||1)).join("، "))+'</p>'+actions+'</article>';
+    }).join("");
+  }
+
+  function renderReturns() {
+    if (!state.returns.length) return "";
+    const labels={requested:"جديد",approved:"مقبول",rejected:"مرفوض",received:"تم الاستلام",refunded:"تم الاسترداد"};
+    return `<section class="panel"><div class="section-head"><div><span class="section-kicker">RETURNS</span><h2>طلبات الإرجاع</h2></div></div>${state.returns.map(r=>`<article class="address-card"><strong>طلب ${esc(r.orderId)}</strong><p>${esc(r.reasonCode)} · ${esc(r.details||"")}</p><span class="status-pill ${r.status==="refunded"?"ok":r.status==="rejected"?"no":"pending"}">${esc(labels[r.status]||r.status)}</span></article>`).join("")}</section>`;
   }
 
   function renderCart() {
@@ -537,15 +659,161 @@
     </form>`);
   }
 
+  function renderSystemAdminAssignment() {
+    if (!isDeveloper()) return "";
+    const users=Array.isArray(state.admin?.users)?state.admin.users:[];
+    const grants=Array.isArray(state.admin?.platformGrants)?state.admin.platformGrants:[];
+    const rows=users
+      .filter(user=>!user.isDeveloper && user.status==="active" && (user.isVerified || user.emailVerified) && user.id!==state.user?.id)
+      .map(user=>{
+        const enabled=grants.some(grant=>grant.userId===user.id && grant.permissionCode==="system.admin.full");
+        return '<tr><td><strong>'+esc(user.name||user.fullName||"مستخدم")+'</strong><small class="muted">'+esc(user.email||"")+'</small></td>' +
+          '<td>'+esc(user.role||user.rawRole||"")+'</td>' +
+          '<td><span class="status-pill '+(enabled?"ok":"pending")+'">'+(enabled?"مدير نظام كامل":"حساب عادي")+'</span></td>' +
+          '<td><button class="btn small '+(enabled?"danger":"soft")+'" data-action="set-system-admin" data-user-id="'+esc(user.id)+'" data-enabled="'+(enabled?"false":"true")+'">'+(enabled?"سحب صلاحيات مدير النظام":"تعيين مدير نظام")+'</button></td></tr>';
+      }).join("");
+    return '<section class="panel"><div class="section-head"><div><span class="section-kicker">SYSTEM ADMINISTRATORS</span><h2>إدارة مديري النظام</h2><p>هذه الإدارة متاحة للمطوّر فقط. الحساب المستهدف يجب أن يكون نشطاً وبريده موثقاً.</p></div>' +
+      '<button class="btn outline small" data-action="load-system-admins">تحديث الحسابات</button></div>' +
+      (state.admin ? '<div class="data-table-wrap"><table class="data-table"><thead><tr><th>الحساب</th><th>الدور</th><th>الصلاحية</th><th>الإجراء</th></tr></thead><tbody>'+(rows||'<tr><td colspan="4">لا توجد حسابات مؤهلة حالياً.</td></tr>')+'</tbody></table></div>' : '<p class="muted">اضغط تحديث الحسابات لتحميل القائمة المؤهلة.</p>')+
+      '</section>';
+  }
+
   function renderAccount() {
     if (!state.user) return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابك في سوق ستايل</h1><p>سجّل الدخول لمتابعة طلباتك وإدارة مفضلاتك.</p></div><div class="panel" style="max-width:560px;margin:auto"><h2>مرحباً بك</h2><p>يمكنك الدخول إلى حسابك أو إنشاء حساب جديد للشراء ومتابعة الطلبات.</p><div class="form-actions"><button class="btn" data-action="login">تسجيل الدخول</button><button class="btn outline" data-action="signup">إنشاء حساب</button></div></div>`;
     const pending = state.user.accountStatus === "pending";
-    return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابي</h1></div><section class="panel"><div class="profile-card"><div class="profile-avatar">${esc((state.user.name||"م").slice(0,1))}</div><div class="profile-details"><h2>${esc(state.user.name)}</h2><p>${esc(state.user.email)} · ${esc(roleLabel())}</p><p>${esc(state.user.phone||"")}</p></div><button class="btn outline small" style="margin-inline-start:auto" data-action="logout">تسجيل الخروج</button></div>${pending?`<div class="notice">حسابك أو طلب متجرك بانتظار مراجعة الإدارة. ستصلك رسالة عند تحديث الحالة.</div>`:""}</section>
+    const avatar = state.user.avatarUrl
+      ? `<img src="${esc(state.user.avatarUrl)}" alt="الصورة الشخصية" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--line)">`
+      : `<div class="profile-avatar">${esc((state.user.name||"م").slice(0,1))}</div>`;
+    return `<div class="page-title"><span class="section-kicker">MY ACCOUNT</span><h1>حسابي</h1><p>بياناتك وأمان حسابك وتفضيلاتك في سوق ستايل.</p></div>
+      <section class="panel"><div class="profile-card">${avatar}<div class="profile-details"><h2>${esc(state.user.name)}</h2><p>${esc(state.user.email)} · ${esc(roleLabel())}</p><p>${esc(state.user.phone||"")}</p><small class="muted">${state.user.emailVerified?"البريد الإلكتروني موثّق":"البريد الإلكتروني بانتظار التحقق"}</small></div><button class="btn outline small" style="margin-inline-start:auto" data-action="logout">تسجيل الخروج</button></div>${pending?`<div class="notice">حسابك بانتظار مراجعة الإدارة. ستتم إتاحة عمليات الحساب والمتجر بعد اعتماد الطلب.</div>`:""}</section>
       <div class="stats-grid"><div class="stat-card"><small>نوع الحساب</small><strong style="font-size:16px">${esc(roleLabel())}</strong></div><div class="stat-card"><small>المتجر المرتبط</small><strong style="font-size:14px">${esc(state.user.storeName||"—")}</strong></div></div>
+      <section class="panel"><h2>البيانات الأساسية</h2><form id="profile-form" class="form-grid">
+        <div class="field full"><label>الاسم الكامل</label><input name="fullName" required minlength="2" maxlength="120" value="${esc(state.user.name||"")}"></div>
+        <div class="field full"><label>البريد الإلكتروني</label><input value="${esc(state.user.email||"")}" disabled><small class="muted">تغيير البريد يتطلب مسار تحقق مستقل لحماية الحساب.</small></div>
+        <div class="field"><label>رقم الهاتف</label><input name="phone" type="tel" required minlength="8" maxlength="24" value="${esc(state.user.phone||"")}"></div>
+        <div class="field"><label>لغة الحساب</label><select name="preferredLanguage"><option value="ar" ${state.user.preferredLanguage==="ar"?"selected":""}>العربية</option><option value="en" ${state.user.preferredLanguage==="en"?"selected":""}>English</option></select></div>
+        <div class="field"><label>المحافظة</label><input name="governorateCode" maxlength="40" value="${esc(state.user.governorateCode||"")}"></div>
+        <div class="field"><label>النوع (اختياري)</label><select name="genderCode"><option value="">غير محدد</option><option value="male" ${state.user.genderCode==="male"?"selected":""}>ذكر</option><option value="female" ${state.user.genderCode==="female"?"selected":""}>أنثى</option></select></div>
+        <div class="field"><label>نسق العرض</label><select name="preferredTheme"><option value="teal" ${state.user.preferredTheme==="teal"?"selected":""}>فيروزي</option><option value="rose" ${state.user.preferredTheme==="rose"?"selected":""}>وردي</option><option value="blue" ${state.user.preferredTheme==="blue"?"selected":""}>أزرق</option><option value="gold" ${state.user.preferredTheme==="gold"?"selected":""}>ذهبي</option><option value="dark" ${state.user.preferredTheme==="dark"?"selected":""}>داكن</option></select></div>
+        <div class="field full"><button class="btn" type="submit">حفظ البيانات الأساسية</button></div>
+      </form></section>
+      <section class="panel"><h2>الصورة الشخصية</h2><p class="muted">اختر صورة من الهاتف. الصور الخاصة لا يطّلع عليها إلا صاحب الحساب والمخولون إدارياً.</p><form id="avatar-form" class="form-grid"><div class="field full"><input name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required><small class="muted">JPG أو PNG أو WebP، بحد أقصى 3 ميجابايت.</small></div><div class="field full"><button class="btn" type="submit">رفع وتحديث الصورة</button></div></form></section>
+      <section class="panel"><h2>تغيير كلمة المرور</h2><p class="muted">استخدم كلمة مرور قوية وفريدة لا تقل عن 10 أحرف.</p><form id="password-form" class="form-grid">
+        <div class="field"><label>كلمة المرور الجديدة</label><input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></div>
+        <div class="field"><label>تأكيد كلمة المرور</label><input name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></div>
+        <div class="field full"><button class="btn" type="submit">تحديث كلمة المرور</button></div>
+      </form></section>
       <section class="panel"><h2>اختصارات الحساب</h2><div class="form-actions"><button class="btn soft" data-route="orders">طلباتي</button><button class="btn soft" data-route="cart">سلة التسوق</button><button class="btn soft" data-route="favorites">المفضلة</button><button class="btn soft" data-route="notifications">الإشعارات</button><button class="btn soft" data-route="stores">تصفّح المتاجر</button>${canOpenSeller()?`<button class="btn soft" data-route="seller">مساحة المتجر</button>`:""}${canOpenAdmin()?`<button class="btn soft" data-route="admin">لوحة الإدارة</button>`:""}</div></section>
       ${renderAddressBook()}
-      ${state.user.role==="customer"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. يبدأ احتساب فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر من الإدارة.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
+      ${renderSystemAdminAssignment()}
+      ${["delivery_manager","delivery_employee"].includes(state.user.role)?`<section class="panel"><h2>التوصيل والشحنات</h2><button class="btn" data-route="shipments">فتح لوحة الشحنات</button></section>`:""}
+      ${state.user.role==="merchant" && state.user.accountStatus==="active" && !state.user.primaryWorkspaceId?`<section class="panel"><h2>حساب التاجر معتمد</h2><p>أنشئ متجرك الآن لإضافة المنتجات وتكوين فريق العمل وإدارة الطلبات.</p><button class="btn" data-action="create-store">إنشاء المتجر</button></section>`:""}
+      ${state.user.role==="customer" && state.user.accountStatus==="active"?`<section class="panel"><h2>هل ترغب بفتح متجرك؟</h2><p>أرسل طلب فتح متجر. تبدأ فترة التجربة المجانية لمدة شهر بعد اعتماد المتجر.</p><button class="btn" data-action="request-store">طلب فتح متجر</button></section>`:""}`;
   }
+
+  function showProductEditor(product) {
+    if (!product) return;
+    const category = product.category || "clothes";
+    const subcategories = PRODUCT_SUBCATEGORIES[category] || PRODUCT_SUBCATEGORIES.clothes;
+    const categoryOptions = Object.entries({
+      clothes: "ملابس وأزياء",
+      shoes: "أحذية",
+      bags: "حقائب وشنط",
+      furnishings: "مفروشات وأثاث",
+      home: "أدوات منزلية",
+      cosmetics: "جمال وعطور",
+      accessories: "إكسسوارات",
+    }).map(([value,label]) =>
+      '<option value="' + esc(value) + '"' + (value === category ? " selected" : "") + '>' + esc(label) + '</option>'
+    ).join("");
+    const subcategoryOptions = subcategories.map(([slug,label]) =>
+      '<option value="' + esc(slug) + '"' + (slug === product.categorySlug ? " selected" : "") + '>' + esc(label) + '</option>'
+    ).join("");
+    const variantsText = (product.variants || []).map(v => [
+      v.sizeLabel || "-",
+      v.colorLabel || "-",
+      Number(v.stockQuantity || 0),
+      v.colorHex || "",
+      v.sku || "",
+      v.barcode || "",
+      v.priceOverride === null || v.priceOverride === undefined ? "" : v.priceOverride,
+    ].join(" | ")).join("\n");
+    const html =
+      '<form id="product-edit-form" class="form-grid">' +
+      '<input type="hidden" name="id" value="' + esc(product.id) + '">' +
+      '<div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150" value="' + esc(product.title || "") + '"></div>' +
+      '<div class="field"><label>الاسم بالإنجليزية</label><input name="nameEn" maxlength="150" value="' + esc(product.nameEn || "") + '"></div>' +
+      '<div class="field"><label>العلامة التجارية</label><input name="brand" maxlength="120" value="' + esc(product.brand || "") + '"></div>' +
+      '<div class="field"><label>رمز SKU</label><input name="sku" maxlength="100" value="' + esc(product.sku || "") + '"></div>' +
+      '<div class="field"><label>الباركود</label><input name="barcode" maxlength="100" value="' + esc(product.barcode || "") + '"></div>' +
+      '<div class="field"><label>الفئة</label><select name="genderCode"><option value="unisex"' + ((product.genderCode || "unisex")==="unisex"?" selected":"") + '>للجنسين</option><option value="male"' + (product.genderCode==="male"?" selected":"") + '>رجالي</option><option value="female"' + (product.genderCode==="female"?" selected":"") + '>نسائي</option></select></div>' +
+      '<div class="field"><label>الفئة العمرية</label><select name="ageGroupCode"><option value="">غير محددة</option><option value="adult"' + (product.ageGroupCode==="adult"?" selected":"") + '>بالغون</option><option value="teen"' + (product.ageGroupCode==="teen"?" selected":"") + '>مراهقون</option><option value="child"' + (product.ageGroupCode==="child"?" selected":"") + '>أطفال</option><option value="baby"' + (product.ageGroupCode==="baby"?" selected":"") + '>رضّع</option></select></div>' +
+      '<div class="field"><label>الخامة</label><input name="material" maxlength="120" value="' + esc(product.material || "") + '"></div>' +
+      '<div class="field"><label>حد تنبيه المخزون المنخفض</label><input name="lowStockThreshold" type="number" min="0" value="' + Number(product.lowStockThreshold ?? 3) + '"></div>' +
+      '<div class="field full"><label>وسوم البحث (افصل بينها بفواصل)</label><input name="tags" maxlength="500" value="' + esc((product.tags || []).join(", ")) + '"></div>' +
+      '<div class="field"><label>السعر الحالي</label><input name="price" type="number" min="1" required value="' + Number(product.price || 0) + '"></div>' +
+      '<div class="field"><label>السعر قبل الخصم</label><input name="oldPrice" type="number" min="0" value="' + (product.oldPrice === null || product.oldPrice === undefined ? "" : Number(product.oldPrice)) + '"></div>' +
+      '<div class="field"><label>المخزون العام</label><input name="stock" type="number" min="0" value="' + Number(product.stock || 0) + '"></div>' +
+      '<div class="field"><label>التصنيف</label><select id="edit-product-category" name="category">' + categoryOptions + '</select></div>' +
+      '<div class="field"><label>التصنيف الفرعي</label><select id="edit-product-subcategory" name="categorySlug">' + subcategoryOptions + '</select></div>' +
+      '<div class="field full"><label>صور جديدة من الهاتف (اختياري)</label><input id="edit-product-images-input" name="productImages" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="muted">حتى 3 صور. عند عدم اختيار صور جديدة ستبقى الصور الحالية.</small><div class="product-image-preview review-upload-preview"></div></div>' +
+      '<div class="field full"><label>رابط الصورة الرئيسية الحالية</label><input name="imageUrl" type="url" value="' + esc(product.imageUrl || "") + '" placeholder="https://..."></div>' +
+      '<div class="field full"><label>المتغيرات والمخزون</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10 | #222222 | SKU-001">' + esc(variantsText) + '</textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | HEX اختياري | SKU اختياري | باركود اختياري | سعر خاص اختياري. اترك الحقل فارغاً لاستخدام المخزون العام.</small></div>' +
+      '<div class="field full"><label>الوصف</label><textarea name="description" rows="4">' + esc(product.description || "") + '</textarea></div>' +
+      '<div class="field full"><label>الوصف بالإنجليزية (اختياري)</label><textarea name="descriptionEn" rows="3">' + esc(product.descriptionEn || "") + '</textarea></div>' +
+      '<div class="field full"><button class="btn" type="submit">حفظ تعديلات المنتج</button></div>' +
+      '</form>';
+    modal("تعديل المنتج", html);
+  }
+
+  function renderTeamPanel() {
+    const storeId = state.user?.primaryWorkspaceId || "";
+    const access = (state.user?.storeAccess || []).find(x => x.storeId === storeId);
+    const platformAdmin = isDeveloper() || state.user?.systemPermissions?.includes("system.admin.full");
+    const isOwner = !!access?.isOwner;
+    if (!storeId || (!isOwner && !platformAdmin)) return "";
+    const delegationEnabled = !!state.storeDelegationEnabled;
+    const roles = [
+      ["sales_manager","مدير المبيعات"],["sales_staff","موظف المبيعات"],
+      ["marketing_manager","مدير التسويق"],["marketing_staff","موظف التسويق"],
+      ["customer_service_manager","مدير خدمة العملاء"],["customer_service_staff","موظف خدمة العملاء"],
+      ["delivery_manager","مدير التوصيل"],["delivery_staff","موظف التوصيل"],
+      ["cashier","أمين صندوق"],["inventory","مسؤول المخزون"],["support","الدعم"],
+    ];
+    const members = (state.storeTeam || []).filter(m => m.member_role !== "owner");
+    const rows = members.map(member => {
+      const id = member.id || member.member_id;
+      const name = member.full_name || member.name || member.email || "عضو فريق";
+      const permissions = member.effective_permissions || member.permissions || [];
+      return '<tr><td><strong>' + esc(name) + '</strong><small class="muted">' + esc(member.email || "") + '</small></td>' +
+        '<td>' + esc(member.member_role || "") + '</td>' +
+        '<td><small>' + (permissions.map(p => esc(p)).join("، ") || "صلاحيات الدور") + '</small></td>' +
+        '<td><span class="status-pill ' + (member.is_active ? "ok" : "no") + '">' + (member.is_active ? "نشط" : "موقوف") + '</span></td>' +
+        '<td><div class="request-actions"><button class="btn outline small" data-action="team-edit-permissions" data-member-id="' + esc(id) + '">الصلاحيات</button>' +
+        '<button class="btn small ' + (member.is_active ? "danger" : "soft") + '" data-action="team-toggle" data-member-id="' + esc(id) + '" data-active="' + (member.is_active ? "false" : "true") + '">' + (member.is_active ? "إيقاف" : "تفعيل") + '</button></div></td></tr>';
+    }).join("");
+    const permissionChecks = (state.teamPermissions || []).map(p =>
+      '<label class="inline-check"><input type="checkbox" name="permissions" value="' + esc(p.code) + '"> ' + esc(p.nameAr) + '</label>'
+    ).join("");
+    const roleOptions = roles.map(([value,label]) =>
+      '<option value="' + value + '">' + label + '</option>'
+    ).join("");
+    const body = delegationEnabled
+      ? '<form id="team-member-form" class="form-grid"><div class="field"><label>البريد الإلكتروني للموظف</label><input name="email" type="email" required></div>' +
+        '<div class="field"><label>نوع الحساب داخل المتجر</label><select name="memberRole" required>' + roleOptions + '</select></div>' +
+        '<div class="field full"><details><summary>تخصيص الصلاحيات (اختياري)</summary><div class="check-grid">' + permissionChecks + '</div>' +
+        '<small class="muted">عند عدم اختيار أي صلاحية سيُستخدم نموذج صلاحيات الدور الافتراضي.</small></details></div>' +
+        '<div class="field full"><button class="btn" type="submit">إضافة الموظف إلى المتجر</button></div></form>'
+      : '<p class="muted">لا يمكن إضافة موظفين قبل تفعيل التفويض.</p>';
+    return '<section class="panel"><div class="section-head"><div><span class="section-kicker">STORE TEAM</span><h2>فريق المتجر</h2><p>إضافة الموظفين وتحديد صلاحياتهم داخل هذا المتجر فقط.</p></div>' +
+      '<button class="btn outline small" data-action="reload-team">تحديث</button></div>' +
+      '<div class="notice">' + (delegationEnabled ? "التفويض مفعّل؛ يمكن إدارة الأدوار والصلاحيات القابلة للتفويض." : "التفويض غير مفعّل. فعّله قبل إضافة أعضاء الفريق.") + '</div>' +
+      '<div class="form-actions"><button class="btn soft small" data-action="toggle-team-delegation" data-enabled="' + (delegationEnabled ? "false" : "true") + '">' +
+      (delegationEnabled ? "إيقاف التفويض" : "تفعيل التفويض") + '</button></div>' + body +
+      '<div class="data-table-wrap"><table class="data-table"><thead><tr><th>الموظف</th><th>الدور</th><th>الصلاحيات الفعلية</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="5">لا يوجد موظفون تابعون لهذا المتجر.</td></tr>') + '</tbody></table></div></section>';
+  }
+
   function renderSeller() {
     const products = state.products.filter((p) => !!state.user?.primaryWorkspaceId && p.storeId === state.user.primaryWorkspaceId);
     const canManage = state.user?.permissions?.includes("products.manage") || isDeveloper();
@@ -573,24 +841,25 @@
               : `<small class="muted">تتطلب صلاحية inventory.manage</small>`;
             return `<tr class="variant-stock-row"><td>↳ ${esc(label)}</td><td>—</td><td><strong>${Number(v.stockQuantity || 0)}</strong></td><td>${v.sku ? `SKU: ${esc(v.sku)}` : "—"}</td><td>${controls}</td></tr>`;
           }).join("");
-          return `<tr class="seller-product-row"><td><strong>${esc(p.title)}</strong></td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${variants.length === 1 && variants[0].isProductStock ? "مخزون عام" : Number(p.variants?.length || 0) + " متغير"}</td><td>${p.isPublished ? "منشور" : "مسودة"}</td></tr>${detailRows}`;
+          return `<tr class="seller-product-row"><td><strong>${esc(p.title)}</strong></td><td>${money(p.price)}</td><td>${Number(p.stock || 0)}</td><td>${variants.length === 1 && variants[0].isProductStock ? "مخزون عام" : Number(p.variants?.length || 0) + " متغير"}</td><td>${p.isPublished ? "منشور" : "مسودة"} ${canManage?`<button class="btn outline small" data-action="edit-store-product" data-product-id="${esc(p.id)}">تعديل</button>`:""}</td></tr>${detailRows}`;
         }).join("")}</tbody></table></div>`
       : `<div class="empty-state"><strong>لا توجد منتجات منشورة لهذا المتجر بعد</strong><p>ستظهر المنتجات هنا بعد حفظها ونشرها.</p></div>`;
     const canViewInventory = isDeveloper() || state.user?.permissions?.includes("inventory.view") || state.user?.permissions?.includes("inventory.manage");
     const discrepancyPanel = !canViewInventory ? "" : state.inventoryReportError
       ? `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>مطابقة المخزون</h2></div><button class="text-link" data-action="reload-inventory-report">إعادة المحاولة</button></div><div class="notice">${esc(state.inventoryReportError)}</div></section>`
-      : `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>فروقات رصيد الكتالوج والفروع</h2><p>${state.inventoryDiscrepancies.length ? `${state.inventoryDiscrepancies.length} حالة تحتاج مراجعة` : "لا توجد فروقات مسجلة"}</p></div><button class="text-link" data-action="reload-inventory-report">تحديث التقرير</button></div>${state.inventoryDiscrepancies.length
-          ? `<div class="notice">هذا التقرير للقراءة فقط. لا تتم تسوية الفروقات تلقائياً؛ راجع الكميات واعتمد التعديل من أدوات المخزون بعد التحقق الفعلي.</div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج / المتغير</th><th>رصيد الكتالوج</th><th>مجموع الفروع</th><th>الفرق</th></tr></thead><tbody>${state.inventoryDiscrepancies.map((item) => {
+      : `<section class="panel"><div class="section-head"><div><span class="section-kicker">INVENTORY RECONCILIATION</span><h2>مطابقة رصيد المنتج والمتغيرات</h2><p>${state.inventoryDiscrepancies.length ? `${state.inventoryDiscrepancies.length} حالة تحتاج مراجعة` : "لا توجد فروقات مسجلة"}</p></div><button class="text-link" data-action="reload-inventory-report">تحديث التقرير</button></div>${state.inventoryDiscrepancies.length
+          ? `<div class="notice">هذا التقرير للقراءة فقط. لا تتم تسوية الفروقات تلقائياً؛ راجع الكميات واعتمد التعديل من أدوات المخزون بعد التحقق الفعلي.</div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>المنتج / المتغير</th><th>رصيد الكتالوج</th><th>مجموع المتغيرات</th><th>الفرق</th></tr></thead><tbody>${state.inventoryDiscrepancies.map((item) => {
               const diff = Number(item.branch_stock || 0) - Number(item.catalog_stock || 0);
               return `<tr><td><strong>${esc(item.product_name || "منتج")}</strong><small class="muted">${esc(item.variant_label || "مخزون عام")}</small></td><td>${Number(item.catalog_stock || 0)}</td><td>${Number(item.branch_stock || 0)}</td><td><span class="status-pill ${diff > 0 ? "pending" : "no"}">${diff > 0 ? "+" : ""}${diff}</span></td></tr>`;
             }).join("")}</tbody></table></div>`
-          : `<div class="success-box">أرصدة الكتالوج ومجموع مخزون الفروع متطابقة لهذا المتجر.</div>`}</section>`;
+          : `<div class="notice">لا توجد فروقات بين رصيد المنتج ومجموع المتغيرات وفق البيانات الحالية.</div>`}</section>`;
     return `<div class="page-title"><span class="section-kicker">SELLER WORKSPACE</span><h1>مساحة المتجر</h1><p>${esc(state.user?.storeName || "متجرك")}</p></div>
       ${state.user?.accountStatus==="pending"?`<div class="notice">لم يتم اعتماد المتجر بعد. ستصبح عمليات إدارة المنتجات والطلبات متاحة بعد اعتماد المتجر وتفعيل عضوية المالك.</div>`:""}
       <div class="stats-grid"><div class="stat-card"><small>منتجات المتجر الظاهرة</small><strong>${products.length}</strong></div><div class="stat-card"><small>الطلبات الظاهرة</small><strong>${state.sellerOrders.length}</strong></div><div class="stat-card"><small>صلاحيات الحساب</small><strong style="font-size:14px">${esc(state.user?.memberRole||roleLabel())}</strong></div><div class="stat-card"><small>حالة الحساب</small><strong style="font-size:14px">${esc(state.user?.accountStatus||"—")}</strong></div></div>
-      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select id="product-category" name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field"><label for="product-subcategory">التصنيف الفرعي</label><select id="product-subcategory" name="categorySlug">${PRODUCT_SUBCATEGORIES.clothes.map(([slug,label],index)=>`<option value="${esc(slug)}" ${index===0?"selected":""}>${esc(label)}</option>`).join("")}</select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
+      ${canManage?`<section class="panel"><h2>إضافة منتج جديد</h2><p>يمكنك حفظ مخزون عام أو إدخال مخزون مستقل لكل مقاس ولون. عند إدخال جدول التركيبات يصبح هو مصدر المخزون الفعلي للمنتج.</p><form id="product-form" class="form-grid"><div class="field full"><label>اسم المنتج</label><input name="title" required maxlength="150"></div><div class="field"><label>الاسم بالإنجليزية</label><input name="nameEn" maxlength="150"></div><div class="field"><label>العلامة التجارية</label><input name="brand" maxlength="120"></div><div class="field"><label>رمز SKU</label><input name="sku" maxlength="100"></div><div class="field"><label>الباركود</label><input name="barcode" maxlength="100"></div><div class="field"><label>الفئة</label><select name="genderCode"><option value="unisex">للجنسين</option><option value="male">رجالي</option><option value="female">نسائي</option></select></div><div class="field"><label>الفئة العمرية</label><select name="ageGroupCode"><option value="">غير محددة</option><option value="adult">بالغون</option><option value="teen">مراهقون</option><option value="child">أطفال</option><option value="baby">رضّع</option></select></div><div class="field"><label>الخامة</label><input name="material" maxlength="120"></div><div class="field"><label>حد تنبيه المخزون المنخفض</label><input name="lowStockThreshold" type="number" min="0" value="3"></div><div class="field full"><label>وسوم البحث (افصل بينها بفواصل)</label><input name="tags" maxlength="500" placeholder="قطن، صيفي، رسمي"></div><div class="field"><label>السعر بالريال اليمني</label><input name="price" type="number" min="1" required></div><div class="field"><label>سعر قبل الخصم (اختياري)</label><input name="oldPrice" type="number" min="0"></div><div class="field"><label>المخزون العام عند عدم استخدام التركيبات</label><input name="stock" type="number" min="0" value="1"></div><div class="field"><label>التصنيف</label><select id="product-category" name="category"><option value="clothes">ملابس وأزياء</option><option value="shoes">أحذية</option><option value="bags">حقائب وشنط</option><option value="furnishings">مفروشات وأثاث</option><option value="home">أدوات ومستلزمات منزلية</option><option value="cosmetics">جمال وعطور وعناية</option><option value="accessories">إكسسوارات</option></select></div><div class="field"><label for="product-subcategory">التصنيف الفرعي</label><select id="product-subcategory" name="categorySlug">${PRODUCT_SUBCATEGORIES.clothes.map(([slug,label],index)=>`<option value="${esc(slug)}" ${index===0?"selected":""}>${esc(label)}</option>`).join("")}</select></div><div class="field full"><label for="product-images-input">صور المنتج من الهاتف (اختياري)</label><input id="product-images-input" name="productImages" type="file" accept="image/*" multiple><small class="muted">استعرض الصور المحلية أو ألبوم الصور في هاتفك. يمكنك اختيار حتى 3 صور؛ سيتم ضغطها ومعاينتها قبل رفعها.</small><div id="product-image-preview" class="product-image-preview review-upload-preview"></div></div><div class="field full"><label>أو رابط صورة خارجي (اختياري)</label><input name="imageUrl" type="url" placeholder="https://..."></div><div class="field"><label>المقاسات الوصفية (اختياري)</label><input name="sizes" placeholder="S, M, L, XL"></div><div class="field"><label>الألوان الوصفية (اختياري)</label><input name="colors" placeholder="أسود, أبيض"></div><div class="field full"><label>المخزون التفصيلي لكل خيار</label><textarea name="variantsText" rows="6" placeholder="S | أسود | 10&#10;M | أسود | 8&#10;L | أبيض | 5&#10;- | أحمر | 12"></textarea><small class="muted">كل سطر: المقاس | اللون | الكمية | رمز اللون HEX اختياري | SKU اختياري | باركود اختياري. استخدم - عندما لا يوجد مقاس أو لون. مثال: M | أسود | 8 | #222222 | SHIRT-M-BLK</small></div><div class="field full"><label>الوصف</label><textarea name="description"></textarea></div><div class="field full"><button class="btn" type="submit">حفظ المنتج والمخزون</button></div></form></section>`:`<div class="notice">لا تتوفر لحسابك حالياً صلاحية إدارة المنتجات. يلزم من مدير المتجر منح products.manage.</div>`}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE PRODUCTS</span><h2>منتجات متجرك</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${productRows}</section>
       ${discrepancyPanel}
+      ${renderTeamPanel()}
       <section class="panel"><div class="section-head"><div><span class="section-kicker">STORE ORDERS</span><h2>طلبات المتجر</h2></div><button class="text-link" data-action="reload-seller">تحديث</button></div>${renderOrders(state.sellerOrders,true)}</section>`;
   }
 
@@ -599,9 +868,9 @@
     if (!data) return `<div class="empty-state"><strong>تعذر تحميل لوحة الإدارة</strong><button class="btn" data-action="reload-admin">إعادة المحاولة</button></div>`;
     const stats = data.stats || {};
     const requests = (data.requests || []).filter((r) => r.status === "pending");
-    const canReviewMerchants = isDeveloper() || state.user?.permissions?.includes("platform.merchants.approve");
+    const canReviewMerchants = isDeveloper() || state.user?.role==="system_admin" || state.user?.systemPermissions?.includes("system.admin.full") || state.user?.systemPermissions?.includes("accounts.review");
     const pendingRequests = requests.filter((r) => r.requestedRole === "merchant" ? canReviewMerchants : true);
-    const platformCodes = (data.catalog || []).filter((p) => !p.delegable && (p.code.startsWith("platform.") || ["stores.view_all","orders.view_all","products.moderate"].includes(p.code)));
+    const platformCodes = (data.catalog || []).filter((p) => p.platformGrantable);
     const admins = (data.users || []).filter((u) => ["admin","system_admin"].includes(u.role));
     const reviewRows = state.adminReviews?.reviews || [];
     const historyRows = state.adminReviews?.history || [];
@@ -658,7 +927,8 @@
     else if (state.route === "favorites") html = `<div class="page-title"><span class="section-kicker">SAVED ITEMS</span><h1>المنتجات المفضلة</h1></div>${renderProductGrid(filteredProducts(),"لم تحفظ أي منتج في المفضلة بعد.")}`;
     else if (state.route === "cart") html = renderCart();
     else if (state.route === "account") html = renderAccount();
-    else if (state.route === "orders") html = `<div class="page-title"><span class="section-kicker">ORDER HISTORY</span><h1>طلباتي</h1><p>تابع حالة مشترياتك من المتاجر.</p></div>${renderOrders(state.orders,false)}`;
+    else if (state.route === "orders") html = `<div class="page-title"><span class="section-kicker">ORDER HISTORY</span><h1>طلباتي</h1><p>تابع حالة مشترياتك من المتاجر.</p></div>${renderOrders(state.orders,false)}${renderReturns()}`;
+    else if (state.route === "shipments") html = `<div class="page-title"><span class="section-kicker">DELIVERY WORKSPACE</span><h1>إدارة الشحنات</h1><p>الشحنات المسندة إليك فقط، أو الشحنات التي يسمح دورك بإدارتها.</p></div>${renderShipments()}`;
     else if (state.route === "seller") html = renderSeller();
     else if (state.route === "admin") html = renderAdmin();
     else if (state.route === "notifications") html = renderNotifications();
@@ -694,8 +964,8 @@
       <div class="field full"><label for="signup-name">الاسم الكامل</label><input id="signup-name" name="name" required minlength="2" maxlength="120" autocomplete="name"></div>
       <div class="field full"><label for="signup-email">البريد الإلكتروني</label><input id="signup-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required></div>
       <div class="field full"><label for="signup-phone">رقم الهاتف مع مفتاح الدولة</label><input id="signup-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+967 7XXXXXXXX" minlength="8" maxlength="24" required><small class="muted">اكتب الرقم مع مفتاح الدولة؛ يدعم أرقام اليمن ودول الخليج.</small></div>
-      <div class="field full"><label for="signup-password">كلمة المرور (8 أحرف على الأقل)</label><div class="password-field"><input id="signup-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="signup-password">إظهار</button></div></div>
-      <div class="field full"><label for="signup-confirm-password">تأكيد كلمة المرور</label><div class="password-field"><input id="signup-confirm-password" name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="signup-confirm-password">إظهار</button></div></div>
+      <div class="field full"><label for="signup-password">كلمة المرور (10 أحرف على الأقل)</label><div class="password-field"><input id="signup-password" name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="signup-password">إظهار</button></div></div>
+      <div class="field full"><label for="signup-confirm-password">تأكيد كلمة المرور</label><div class="password-field"><input id="signup-confirm-password" name="confirmPassword" type="password" minlength="10" maxlength="128" autocomplete="new-password" required><button type="button" class="password-toggle" data-action="toggle-password" data-target="signup-confirm-password">إظهار</button></div></div>
       <div class="field full"><button class="btn auth-submit" type="submit">إنشاء الحساب</button></div>
     </form><p class="muted auth-switch">لديك حساب بالفعل؟ <button type="button" class="text-link" data-action="login">تسجيل الدخول</button></p><p class="auth-note">بعد إنشاء الحساب يمكنك متابعة مشترياتك وإدارة بياناتك من صفحة «حسابي».</p>`);
   }
@@ -751,7 +1021,7 @@
   }
 
   function renderProductImagePreviews(input) {
-    const container = input?.closest("form")?.querySelector("#product-image-preview");
+    const container = input?.closest("form")?.querySelector(".product-image-preview, #product-image-preview");
     if (!container) return;
     const images = Array.isArray(input._souqPreparedImages) ? input._souqPreparedImages : [];
     container.innerHTML = images.map((url, index) =>
@@ -761,26 +1031,41 @@
 
   function renderReviewSection(product) {
     const items = state.productReviews.length
-      ? state.productReviews.slice(0, 5).map((review) => {
-          const reportButton = state.user && review.canReport
-            ? '<button class="text-link small" type="button" data-action="report-review" data-id="' + esc(review.id) + '">الإبلاغ عن التقييم</button>'
-            : "";
-          const photos = Array.isArray(review.images) ? review.images.slice(0, 3).map((url, index) =>
-            '<button class="review-photo-button" type="button" data-action="preview-review-image" data-url="' + esc(url) + '" aria-label="معاينة صورة التقييم ' + (index + 1) + '"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم" loading="lazy"></button>'
+      ? state.productReviews.slice(0,5).map(review => {
+          const photos = Array.isArray(review.images) ? review.images.slice(0,3).map((url,index) =>
+            '<button class="review-photo-button" type="button" data-action="preview-review-image" data-url="' + esc(url) + '" aria-label="معاينة صورة التقييم ' + (index+1) + '"><img src="' + esc(url) + '" alt="صورة مرفقة بالتقييم" loading="lazy"></button>'
           ).join("") : "";
           const gallery = photos ? '<div class="review-image-gallery">' + photos + '</div>' : "";
-          return '<article class="review-item"><strong>' + esc(review.userName || "عميل") + '</strong> <span class="review-stars">' + "★".repeat(Number(review.rating || 0)) + '</span><p>' + esc(review.comment || "") + '</p>' + gallery + reportButton + '</article>';
+          return '<article class="review-item"><strong>' + esc(review.userName || "عميل") + '</strong> <span class="review-stars">' +
+            "★".repeat(Number(review.rating || 0)) + '</span><p>' + esc(review.comment || "") + '</p>' + gallery + '</article>';
         }).join("")
       : "<p>لا توجد تقييمات منشورة لهذا المنتج بعد.</p>";
-    const form = state.user
-      ? '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">يمكنك التقييم بعد استلام طلب يحتوي على هذا المنتج. تخضع المراجعة لاعتماد الإدارة قبل عرضها.</p><form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '"><div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div><div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div><div class="field full"><label>صور توضح تجربتك (اختياري)</label><input id="review-images-input" name="reviewImages" type="file" accept="image/*" multiple><small class="muted">حتى 3 صور. تُضغط الصور تلقائياً قبل رفعها إلى التخزين الآمن.</small><div id="review-image-preview" class="review-upload-preview"></div></div><div class="field full"><button class="btn" type="submit">إرسال التقييم للمراجعة</button></div></form></div>'
-      : '<div class="review-submit"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class="btn soft small" type="button" data-action="review-login">تسجيل الدخول</button></div>';
+    const eligibleOrders = (state.orders || []).filter(order =>
+      order.status === "delivered" && (order.items || []).some(item => item.productId === product.id)
+    );
+    let form = "";
+    if (!state.user) {
+      form = '<div class="review-submit"><p>سجّل الدخول لتقييم المنتج بعد استلامه.</p><button class="btn soft small" type="button" data-action="review-login">تسجيل الدخول</button></div>';
+    } else if (eligibleOrders.length) {
+      const orderOptions = eligibleOrders.map(order =>
+        '<option value="' + esc(order.id) + '">' + esc(order.orderNumber || order.id) + ' · ' + dateLabel(order.createdAt) + '</option>'
+      ).join("");
+      form = '<div class="review-submit"><h4>شارك تجربتك</h4><p class="muted">لا يمكن تقييم المنتج إلا بعد استلام طلب يحتوي عليه. سيظهر التقييم بعد فحصه.</p>' +
+        '<form id="product-review-form" class="form-grid"><input type="hidden" name="productId" value="' + esc(product.id) + '">' +
+        '<div class="field full"><label>الطلب الذي استلمت فيه المنتج</label><select name="orderId" required>' + orderOptions + '</select></div>' +
+        '<div class="field full"><label>تقييمك</label><select name="rating" required><option value="5">★★★★★ — ممتاز جداً</option><option value="4">★★★★☆ — جيد جداً</option><option value="3">★★★☆☆ — جيد</option><option value="2">★★☆☆☆ — مقبول</option><option value="1">★☆☆☆☆ — يحتاج إلى تحسين</option></select></div>' +
+        '<div class="field full"><label>تعليقك</label><textarea name="comment" required maxlength="2000" placeholder="شارك تجربتك مع المنتج..."></textarea></div>' +
+        '<div class="field full"><button class="btn" type="submit">إرسال التقييم</button></div></form></div>';
+    } else {
+      form = '<div class="review-submit"><p class="muted">يمكنك إضافة تقييم بعد استلام هذا المنتج ضمن أحد طلباتك.</p></div>';
+    }
     return '<section class="panel" style="margin-top:18px"><h3>تقييمات العملاء</h3>' + items + form + '</section>';
   }
 
   async function showProduct(id) {
     try {
       const data = await api(`/api/products?id=${encodeURIComponent(id)}`);
+      if (state.user) await refreshOrders(false);
       state.product = data.product;
       state.productReviews = data.reviews || [];
       const p = state.product;
@@ -865,8 +1150,14 @@
     render();
   }
 
-  function showCheckout() {
+  async function showCheckout() {
     if (!state.user) return showLogin();
+    try {
+      state.checkoutOptions = await api("/api/checkout-options");
+    } catch (error) {
+      toast(error.message || "تعذر تحميل وسائل الدفع والتوصيل.",true);
+      return;
+    }
     const defaultAddress = state.addresses.find((address) => address.isDefault) || state.addresses[0] || null;
     const savedAddressSelect = state.addresses.length ? `<div class="field full"><label for="checkout-saved-address">استخدم عنواناً محفوظاً</label><select id="checkout-saved-address"><option value="">إدخال عنوان جديد</option>${state.addresses.map((address) => `<option value="${esc(address.id)}" ${address.id === defaultAddress?.id ? "selected" : ""}>${esc(address.recipientName)} · ${esc(address.city)}${address.isDefault ? " · افتراضي" : ""}</option>`).join("")}</select></div>` : `<div class="notice">يمكنك حفظ عناوينك من صفحة «حسابي» لاستخدامها في الطلبات القادمة.</div>`;
     const name = defaultAddress?.recipientName || state.user.name || "";
@@ -875,7 +1166,34 @@
     const district = defaultAddress?.district || "";
     const addressLine = defaultAddress?.addressLine || "";
     const landmark = defaultAddress?.landmark || "";
-    modal("إتمام الطلب", `<div class="notice">سيتم إنشاء طلب منفصل لكل متجر في سلتك. تُحسب رسوم التوصيل حسب المدينة والمنطقة، ويُطبّق التوصيل المجاني وفق شروط المتجر والحد المعتمد.</div>${state.addresses.length && !state.addresses.some((address) => address.isDefault) ? '<div class="notice">لا يوجد عنوان افتراضي بعد؛ تم تعبئة أحدث عنوان محفوظ ويمكنك اختيار عنوان آخر.</div>' : ""}<form id="checkout-form" class="form-grid">${savedAddressSelect}<div class="field"><label>اسم المستلم</label><input id="checkout-name" name="customerName" value="${esc(name)}" required></div><div class="field"><label>رقم الهاتف</label><input id="checkout-phone" name="phone" type="tel" value="${esc(phone)}" required></div><div class="field"><label>المدينة</label><input id="checkout-city" name="city" value="${esc(city)}" required placeholder="مثال: صنعاء"></div><div class="field"><label>الحي / المنطقة</label><input id="checkout-district" name="district" value="${esc(district)}" placeholder="المنطقة"></div><div class="field full"><label>العنوان بالتفصيل</label><input id="checkout-address" name="address" value="${esc(addressLine)}" required placeholder="الشارع، الحي، رقم المنزل"></div><div class="field full"><label>علامة مميزة (اختياري)</label><input id="checkout-landmark" name="landmark" value="${esc(landmark)}"></div><div class="field full"><label>ملاحظات للمتجر (اختياري)</label><textarea name="customerNote"></textarea></div><div class="field full"><button class="btn" type="submit">تأكيد وإرسال الطلب</button></div></form>`);
+    const paymentMethods=state.checkoutOptions?.paymentMethods || [];
+    const shippingMethods=state.checkoutOptions?.shippingMethods || [];
+    const defaultPayment=paymentMethods.find(x=>x.code==="cash_on_delivery")?.code || paymentMethods[0]?.code || "";
+    const defaultShipping=shippingMethods.find(x=>x.code==="standard")?.code || shippingMethods[0]?.code || "";
+    const paymentSelect=`<div class="field"><label>طريقة الدفع</label><select name="paymentMethod" required>${paymentMethods.map(p=>`<option value="${esc(p.code)}" ${p.code===defaultPayment?"selected":""}>${esc(p.nameAr)}${p.requiresProof?" · يتطلب إثباتاً":""}</option>`).join("")}</select><small class="muted">تختلف خيارات الدفع حسب الوسائل المفعلة في المنصة.</small></div>`;
+    const shippingSelect=`<div class="field"><label>طريقة التوصيل</label><select name="shippingMethod" required>${shippingMethods.map(s=>`<option value="${esc(s.code)}" ${s.code===defaultShipping?"selected":""}>${esc(s.nameAr)} · ${Number(s.etaDays||0)} يوم</option>`).join("")}</select></div>`;
+    if (!paymentMethods.length || !shippingMethods.length) return toast("لا توجد حالياً وسائل دفع أو توصيل مفعّلة. يرجى التواصل مع الإدارة.",true);
+    modal("إتمام الطلب", `<div class="notice">سيتم إنشاء طلب منفصل لكل متجر في سلتك. تُحسب رسوم التوصيل حسب قواعد المتجر والمنطقة، ويُطبّق التوصيل المجاني عند استيفاء شروط المتجر والحد المعتمد.</div>${state.addresses.length && !state.addresses.some((address) => address.isDefault) ? '<div class="notice">لا يوجد عنوان افتراضي بعد؛ تم تعبئة أحدث عنوان محفوظ ويمكنك اختيار عنوان آخر.</div>' : ""}<form id="checkout-form" class="form-grid">${savedAddressSelect}<div class="field"><label>اسم المستلم</label><input id="checkout-name" name="customerName" value="${esc(name)}" required></div><div class="field"><label>رقم الهاتف</label><input id="checkout-phone" name="phone" type="tel" value="${esc(phone)}" required></div><div class="field"><label>المدينة</label><input id="checkout-city" name="city" value="${esc(city)}" required placeholder="مثال: صنعاء"></div><div class="field"><label>الحي / المنطقة</label><input id="checkout-district" name="district" value="${esc(district)}" placeholder="المنطقة"></div><div class="field full"><label>العنوان بالتفصيل</label><input id="checkout-address" name="address" value="${esc(addressLine)}" required placeholder="الشارع، الحي، رقم المنزل"></div><div class="field full"><label>علامة مميزة (اختياري)</label><input id="checkout-landmark" name="landmark" value="${esc(landmark)}"></div><div class="field full"><label>ملاحظات للمتجر (اختياري)</label><textarea name="customerNote"></textarea></div>${paymentSelect}${shippingSelect}<div class="field full"><button class="btn" type="submit">تأكيد وإرسال الطلب</button></div></form>`);
+  }
+
+  function showPaymentProof(order) {
+    modal("إثبات تحويل الطلب", `<div class="notice">الطلب ${esc(order.orderNumber||order.id)} · المبلغ ${money(order.total)} ${esc(order.currency||"YER")}</div><form id="payment-proof-form" class="form-grid"><input type="hidden" name="orderId" value="${esc(order.id)}"><div class="field full"><label>رقم التحويل أو المرجع (اختياري)</label><input name="referenceNo" maxlength="120"></div><div class="field full"><label>صورة أو ملف الإيصال</label><input name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small class="muted">JPG أو PNG أو WebP أو PDF، بحد أقصى 5 ميجابايت. أرسل الملف أو رقم المرجع.</small></div><div class="field full"><button class="btn" type="submit">إرسال الإثبات للمراجعة</button></div></form>`);
+  }
+
+  function showReturnForm(orderId,itemId) {
+    const reasons=state.returnReasons || [];
+    if (!reasons.length) return toast("تعذر تحميل أسباب الإرجاع المعتمدة.",true);
+    modal("طلب إرجاع منتج", `<p class="muted">يمكن تقديم طلب الإرجاع بعد تسليم الطلب. ستراجع المتجر الطلب وفق سياسة الإرجاع.</p><form id="return-form" class="form-grid"><input type="hidden" name="orderId" value="${esc(orderId)}"><input type="hidden" name="orderItemId" value="${esc(itemId)}"><div class="field full"><label>سبب الإرجاع</label><select name="reasonCode" required>${reasons.map(r=>`<option value="${esc(r.code)}">${esc(r.nameAr)}</option>`).join("")}</select></div><div class="field full"><label>تفاصيل إضافية</label><textarea name="details" maxlength="1000" placeholder="اكتب تفاصيل المشكلة أو سبب الإرجاع..."></textarea></div><div class="field full"><button class="btn" type="submit">إرسال طلب الإرجاع</button></div></form>`);
+  }
+
+  function showCreateStoreForm() {
+    modal("إنشاء متجرك", `<p class="muted">يجب أن يكون حساب التاجر معتمداً ونشطاً. ستُنشأ عضوية مالك المتجر والفرع الرئيسي تلقائياً، وتبدأ التجربة وفق إعدادات المنصة.</p><form id="store-create-form" class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="name" required minlength="2" maxlength="120"></div><div class="field"><label>رقم هاتف المتجر</label><input name="phone" type="tel" value="${esc(state.user?.phone||"")}" maxlength="24"></div><div class="field"><label>المدينة</label><input name="city" required maxlength="80"></div><div class="field full"><label>العنوان</label><input name="address" maxlength="300"></div><div class="field"><label>العملة الأساسية</label><select name="currencyCode"><option value="YER">ريال يمني</option><option value="SAR">ريال سعودي</option><option value="AED">درهم إماراتي</option></select></div><div class="field"><label>نوع المتجر</label><select name="sellerTypeCode"><option value="individual">فردي</option><option value="small">متجر صغير</option><option value="medium">متجر متوسط</option><option value="large">متجر كبير</option></select></div><div class="field full"><label>وصف المتجر (اختياري)</label><textarea name="description" maxlength="1000"></textarea></div><div class="field full"><button class="btn" type="submit">إنشاء المتجر</button></div></form>`);
+  }
+
+  function showTeamPermissions(member) {
+    const available=state.teamPermissions || [];
+    const selected=new Set(member.effective_permissions || []);
+    modal("صلاحيات عضو الفريق", `<p class="muted">يمكن منح الصلاحيات القابلة للتفويض فقط. لا يستطيع الموظف منح صلاحيات إدارة الفريق أو صلاحيات المنصة.</p><form id="team-permissions-form" class="form-grid"><input type="hidden" name="memberId" value="${esc(member.member_id)}"><div class="field full"><div class="check-grid">${available.map(p=>`<label class="inline-check"><input type="checkbox" name="permissions" value="${esc(p.code)}" ${selected.has(p.code)?"checked":""}> ${esc(p.nameAr)}</label>`).join("")}</div></div><div class="field full"><button class="btn" type="submit">حفظ الصلاحيات</button></div></form>`);
   }
 
   function showRequestStore() {
@@ -924,7 +1242,7 @@
         if (url) modal("معاينة صورة المنتج", '<div class="review-image-full"><img src="' + esc(url) + '" alt="صورة المنتج"></div><button class="btn" type="button" data-action="close-modal">إغلاق</button>');
       }
       else if (action === "remove-product-image") {
-        const input = document.getElementById("product-images-input");
+        const input = target.closest("form")?.querySelector('input[type="file"][name="productImages"]');
         const index = Number(target.dataset.index);
         if (input && Array.isArray(input._souqPreparedImages) && Number.isInteger(index)) {
           input._souqPreparedImages.splice(index, 1);
@@ -1009,8 +1327,54 @@
       else if (action === "cart-qty") await changeCartQuantity(target.dataset.id, Number(target.dataset.delta || 0));
       else if (action === "cart-remove") await removeCartItem(target.dataset.id);
       else if (action === "retry-guest-cart") { const result = await mergeGuestCart(); await refreshCart(); render(); toast(result.failed ? `بقي ${result.failed} عنصر محفوظاً محلياً.` : `تم دمج ${result.merged} عنصر في سلة حسابك.`); }
-      else if (action === "show-checkout") showCheckout();
+      else if (action === "show-checkout") await showCheckout();
       else if (action === "request-store") showRequestStore();
+      else if (action === "create-store") showCreateStoreForm();
+      else if (action === "edit-store-product") {
+        const product=state.products.find(p=>p.id===target.dataset.productId);
+        if (!product) throw new Error("تعذر العثور على المنتج المطلوب تعديله.");
+        showProductEditor(product);
+      }
+      else if (action === "reload-team") { await loadSellerTeam(); render(); }
+      else if (action === "toggle-team-delegation") {
+        await api("/api/team",{method:"PATCH",body:{action:"delegation",storeId:state.user.primaryWorkspaceId,enabled:target.dataset.enabled==="true"}});
+        await loadSellerTeam(); render(); toast(target.dataset.enabled==="true"?"تم تفعيل تفويض الفريق.":"تم إيقاف تفويض الفريق.");
+      }
+      else if (action === "team-toggle") {
+        await api("/api/team",{method:"PATCH",body:{action:"active",memberId:target.dataset.memberId,isActive:target.dataset.active==="true"}});
+        await loadSellerTeam(); render(); toast("تم تحديث حالة عضو الفريق.");
+      }
+      else if (action === "team-edit-permissions") {
+        const member=(state.storeTeam||[]).find(m=>(m.id||m.member_id)===target.dataset.memberId);
+        if (!member) throw new Error("تعذر العثور على عضو الفريق.");
+        showTeamPermissions(member);
+      }
+      else if (action === "submit-payment-proof") {
+        const order=state.orders.find(o=>o.id===target.dataset.orderId);
+        if (!order) throw new Error("تعذر العثور على الطلب.");
+        showPaymentProof(order);
+      }
+      else if (action === "request-return") showReturnForm(target.dataset.orderId,target.dataset.itemId);
+      else if (action === "load-system-admins") {
+        if (!isDeveloper()) throw new Error("هذه العملية متاحة لمطور النظام فقط.");
+        state.admin=await api("/api/admin");
+        render();
+      }
+      else if (action === "set-system-admin") {
+        if (!isDeveloper()) throw new Error("هذه العملية متاحة لمطور النظام فقط.");
+        await api("/api/admin",{method:"POST",body:{
+          action:"setSystemAdmin",userId:target.dataset.userId,enabled:target.dataset.enabled==="true",
+        }});
+        state.admin=await api("/api/admin");
+        render();
+        toast(target.dataset.enabled==="true"?"تم تعيين مدير النظام وتسجيل الصلاحية.":"تم سحب صلاحيات مدير النظام.");
+      }
+      else if (action === "shipment-status") {
+        await api("/api/shipments",{method:"PATCH",body:{id:target.dataset.id,status:target.dataset.status}});
+        await loadShipments();
+        render();
+        toast("تم تحديث حالة الشحنة.");
+      }
       else if (action === "open-store") {
         state.storeSlug = target.dataset.slug || "";
         state.category = "all";
@@ -1043,7 +1407,7 @@
           renderStatusError(error);
         }
       }
-      else if (action === "reload-seller") { await Promise.all([loadProducts(), refreshOrders(true), loadInventoryDiscrepancies()]); render(); }
+      else if (action === "reload-seller") { await Promise.all([loadProducts("store"), refreshOrders(true), loadInventoryDiscrepancies()]); render(); }
       else if (action === "reload-inventory-report") { await loadInventoryDiscrepancies(); render(); }
       else if (action === "reload-admin") { state.admin = await api("/api/admin"); await loadAdminReviews(); render(); }
       else if (action === "moderate-product-review") {
@@ -1124,7 +1488,7 @@
   document.addEventListener("change", async (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
-    const isProductInput = input.id === "product-images-input";
+    const isProductInput = input.id === "product-images-input" || input.id === "edit-product-images-input";
     const isReviewInput = input.id === "review-images-input";
     if (!isProductInput && !isReviewInput) return;
 
@@ -1185,15 +1549,13 @@
           method: "POST",
           body: {
             productId: String(values.productId || ""),
+            orderId: String(values.orderId || ""),
             rating: Number(values.rating || 0),
             comment: String(values.comment || "").trim(),
-            images: Array.isArray(form.querySelector("#review-images-input")?._souqPreparedImages)
-              ? form.querySelector("#review-images-input")._souqPreparedImages
-              : [],
           },
         });
-        modal("تم استلام تقييمك", "<div class=\"success-box\">" + esc(result.message || "تم استلام تقييمك وسيظهر بعد مراجعته واعتماده.") + "</div><p class=\"muted\">لن يظهر التقييم للزوار قبل اعتماده.</p><button class=\"btn\" type=\"button\" data-action=\"close-modal\">إغلاق</button>");
-        toast(result.message || "تم إرسال التقييم للمراجعة.");
+        toast(result.message || "تم إرسال التقييم.");
+        if (state.product?.id) await showProduct(state.product.id);
       }
       else if (form.id === "search-form") {
         state.search = document.getElementById("global-search").value || "";
@@ -1222,6 +1584,42 @@
         render();
         toast(editing ? "تم تحديث عنوان التوصيل." : "تم حفظ عنوان التوصيل.");
       }
+      else if (form.id === "profile-form") {
+        const body = {
+          fullName:String(values.fullName || "").trim(),
+          phone:String(values.phone || "").trim(),
+          preferredLanguage:String(values.preferredLanguage || "ar"),
+          preferredTheme:String(values.preferredTheme || "teal"),
+          genderCode:String(values.genderCode || ""),
+          governorateCode:String(values.governorateCode || ""),
+        };
+        const result = await api("/api/profile",{method:"PATCH",body});
+        if (result.profile) state.user = result.profile;
+        else {
+          const me = await api("/api/auth");
+          state.user = me.user || state.user;
+        }
+        syncHeader(); render(); toast("تم تحديث بيانات الحساب بنجاح.");
+      }
+      else if (form.id === "avatar-form") {
+        const file = form.querySelector('input[name="avatar"]')?.files?.[0];
+        if (!file) throw new Error("اختر صورة شخصية من الهاتف أولاً.");
+        if (file.size < 1 || file.size > 3*1024*1024) throw new Error("حجم الصورة يجب ألا يتجاوز 3 ميجابايت.");
+        const formData = new FormData();
+        formData.append("avatar",file);
+        const result = await api("/api/profile/avatar",{method:"POST",body:formData});
+        state.user.avatarUrl = result.avatarUrl || state.user.avatarUrl;
+        render(); toast("تم تحديث الصورة الشخصية.");
+      }
+      else if (form.id === "password-form") {
+        const password = String(values.newPassword || "");
+        const confirmPassword = String(values.confirmPassword || "");
+        if (password.length < 10 || password.length > 128) throw new Error("كلمة المرور يجب أن تكون من 10 إلى 128 حرفاً.");
+        if (password !== confirmPassword) throw new Error("تأكيد كلمة المرور غير مطابق.");
+        await api("/api/profile/password",{method:"POST",body:{password}});
+        form.reset();
+        toast("تم تحديث كلمة المرور بنجاح.");
+      }
       else if (form.id === "login-form") {
         const email = String(values.email || "").trim();
         const password = String(values.password || "");
@@ -1245,15 +1643,19 @@
         if (name.length < 2) throw new Error("يرجى إدخال الاسم الكامل بشكل صحيح.");
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("أدخل بريداً إلكترونياً صحيحاً.");
         if (phoneDigits.length < 8 || phoneDigits.length > 15) throw new Error("أدخل رقم هاتف صحيحاً مع مفتاح الدولة.");
-        if (password.length < 8 || password.length > 128) throw new Error("اجعل كلمة المرور من 8 إلى 128 حرفاً.");
+        if (password.length < 10 || password.length > 128) throw new Error("اجعل كلمة المرور من 10 إلى 128 حرفاً.");
         if (password !== confirmPassword) throw new Error("كلمتا المرور غير متطابقتين. راجعهما قبل إنشاء الحساب.");
         const data = await api("/api/auth", { method: "POST", body: { action: "signup", name, email, password, phone, role: "customer" } });
-        if (!data.user || !data.token) throw new Error("لم يكتمل إنشاء الحساب والجلسة. أعد المحاولة.");
+        if (data.requiresEmailVerification || !data.token) {
+          modal("تحقق من بريدك الإلكتروني", `<div class="notice">${esc(data.message || "تم إنشاء طلب الحساب. تحقق من البريد الإلكتروني لإكمال التسجيل.")}</div><p>بعد تأكيد البريد، يمكنك تسجيل الدخول. سيبقى الحساب بانتظار موافقة الإدارة عند اشتراط الاعتماد.</p><button class="btn" type="button" data-action="close-modal">حسناً</button>`);
+          return;
+        }
+        if (!data.user) throw new Error("تم إنشاء الهوية ولكن لم تكتمل بيانات الحساب. تحقق من بريدك ثم أعد المحاولة.");
         setAuth(data);
         modalRoot.innerHTML = "";
         await mergeGuestCart();
         await loadPrivateData();
-        toast("تم إنشاء الحساب بنجاح.");
+        toast("تم إنشاء الحساب. راجع حالة الاعتماد من صفحة حسابي.");
         await openRoute("account");
       }
       else if (form.id === "request-store-form") {
@@ -1261,37 +1663,115 @@
         const me = await api("/api/auth"); state.user = me.user || state.user; modalRoot.innerHTML = ""; syncHeader(); toast("تم إرسال طلب المتجر للمراجعة."); await openRoute("account");
       }
       else if (form.id === "checkout-form") {
-        const result = await api("/api/orders", { method: "POST", body: { customerName: values.customerName, phone: values.phone, city: values.city, district: values.district, address: values.address, landmark: values.landmark, customerNote: values.customerNote, paymentMethod: "cash_on_delivery" } });
-        modalRoot.innerHTML = ""; state.guestCart = []; localStorage.removeItem(GUEST_CART_KEY); await refreshCart(); await refreshOrders(false); toast(`تم إرسال ${result.orders?.length || 1} طلب بنجاح.`); await openRoute("orders");
+        const result = await api("/api/orders", { method: "POST", body: {
+          customerName: values.customerName, phone: values.phone, city: values.city,
+          district: values.district, address: values.address, landmark: values.landmark,
+          customerNote: values.customerNote, paymentMethod: values.paymentMethod,
+          shippingMethod: values.shippingMethod,
+        } });
+        modalRoot.innerHTML = "";
+        state.guestCart = [];
+        localStorage.removeItem(GUEST_CART_KEY);
+        state.paymentProofQueue = (result.orders || []).filter(order=>order.requiresPaymentProof);
+        await refreshCart();
+        await refreshOrders(false);
+        if (state.paymentProofQueue.length) {
+          const next=state.paymentProofQueue[0];
+          showPaymentProof(next);
+          toast("تم إنشاء الطلبات. أرسل إثبات التحويل لكل متجر حتى تتم مراجعته.");
+        } else {
+          toast(`تم إرسال ${result.orders?.length || 1} طلب بنجاح.`);
+          await openRoute("orders");
+        }
       }
-      else if (form.id === "product-form") {
+      else if (form.id === "payment-proof-form") {
+        const orderId=String(values.orderId || "");
+        const receipt=form.querySelector('input[name="receipt"]')?.files?.[0] || null;
+        const formData=new FormData();
+        formData.append("orderId",orderId);
+        formData.append("referenceNo",String(values.referenceNo||""));
+        if (receipt) formData.append("receipt",receipt);
+        await api("/api/payments",{method:"POST",body:formData});
+        state.paymentProofQueue=(state.paymentProofQueue||[]).filter(o=>o.id!==orderId);
+        if (state.paymentProofQueue.length) {
+          modalRoot.innerHTML="";
+          showPaymentProof(state.paymentProofQueue[0]);
+          toast("تم استلام الإثبات. أرسل إثبات الطلب التالي.");
+        } else {
+          state.paymentProofQueue=[];
+          modalRoot.innerHTML="";
+          toast("تم إرسال إثبات الدفع للمراجعة. لن يتغير الدفع إلى معتمد إلا بعد التحقق.");
+          await openRoute("orders");
+        }
+      }
+      else if (form.id === "return-form") {
+        await api("/api/returns",{method:"POST",body:{
+          orderId:values.orderId,orderItemId:values.orderItemId,
+          reasonCode:values.reasonCode,details:values.details,
+        }});
+        modalRoot.innerHTML="";
+        await loadReturns();
+        await openRoute("orders");
+        toast("تم إرسال طلب الإرجاع للمراجعة.");
+      }
+      else if (form.id === "store-create-form") {
+        const result=await api("/api/stores",{method:"POST",body:{
+          name:values.name,phone:values.phone,city:values.city,address:values.address,
+          description:values.description,currencyCode:values.currencyCode,sellerTypeCode:values.sellerTypeCode,
+        }});
+        if (result.user) state.user=result.user;
+        else { const me=await api("/api/auth"); state.user=me.user || state.user; }
+        modalRoot.innerHTML=""; syncHeader(); toast("تم إنشاء المتجر وإعداد مساحة المالك."); await openRoute("seller");
+      }
+      else if (form.id === "team-member-form") {
+        const checked=[...form.querySelectorAll('input[name="permissions"]:checked')].map(x=>x.value);
+        await api("/api/team",{method:"POST",body:{storeId:state.user.primaryWorkspaceId,email:values.email,memberRole:values.memberRole,permissions:checked.length?checked:null}});
+        await loadSellerTeam(); modalRoot.innerHTML=""; render(); toast("تم إضافة الموظف إلى فريق المتجر.");
+      }
+      else if (form.id === "team-permissions-form") {
+        const checked=[...form.querySelectorAll('input[name="permissions"]:checked')].map(x=>x.value);
+        await api("/api/team",{method:"PATCH",body:{action:"permissions",memberId:values.memberId,permissions:checked}});
+        await loadSellerTeam(); modalRoot.innerHTML=""; render(); toast("تم تحديث صلاحيات عضو الفريق.");
+      }
+      else if (["product-form","product-edit-form"].includes(form.id)) {
         const category = values.category || "clothes";
         const categorySlug = String(values.categorySlug || ({ clothes:"women-dresses", shoes:"women-shoes", bags:"handbags", furnishings:"home-furnishings", home:"home-kitchen", cosmetics:"health-beauty", accessories:"accessories" }[category] || "women-dresses"));
         const categoryLabel = PRODUCT_SUBCATEGORIES[category]?.find(([slug]) => slug === categorySlug)?.[1] || ({ clothes:"ملابس وأزياء", shoes:"أحذية", bags:"حقائب وشنط", furnishings:"مفروشات وأثاث", home:"أدوات منزلية", cosmetics:"جمال وعطور وعناية", accessories:"إكسسوارات" }[category] || "منتجات متنوعة");
         const variantLines = String(values.variantsText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
         const variants = variantLines.map((line, index) => {
           const parts = line.split("|").map(part => part.trim());
-          if (parts.length < 3 || parts.length > 5) throw new Error(`صيغة التركيبة رقم ${index + 1} غير صحيحة. استخدم: المقاس | اللون | الكمية | HEX | SKU`);
+          if (parts.length < 3 || parts.length > 7) throw new Error(`صيغة التركيبة رقم ${index + 1} غير صحيحة. استخدم: المقاس | اللون | الكمية | HEX | SKU | Barcode | Price`);
           const sizeLabel = parts[0] === "-" ? "" : parts[0];
           const colorLabel = parts[1] === "-" ? "" : parts[1];
           const stockQuantity = Number(parts[2]);
           const colorHex = parts[3] || "";
           const sku = parts[4] || "";
+          const barcode = parts[5] || "";
+          const priceOverride = parts[6] ? Number(parts[6]) : null;
+          if (priceOverride !== null && (!Number.isFinite(priceOverride) || priceOverride <= 0)) throw new Error(`السعر الخاص للتركيبة رقم ${index + 1} غير صحيح.`);
           if ((!sizeLabel && !colorLabel) || !/^\d+$/.test(parts[2]) || !Number.isSafeInteger(stockQuantity) || stockQuantity < 0) {
             throw new Error(`راجع المقاس واللون والكمية في السطر رقم ${index + 1}.`);
           }
           if (colorHex && !/^#[0-9A-Fa-f]{6}$/.test(colorHex)) throw new Error(`رمز اللون في السطر رقم ${index + 1} يجب أن يكون مثل #222222.`);
-          return { sizeLabel: sizeLabel || null, colorLabel: colorLabel || null, stockQuantity, colorHex: colorHex || null, sku: sku || null };
+          return { sizeLabel: sizeLabel || null, colorLabel: colorLabel || null, stockQuantity, colorHex: colorHex || null, sku: sku || null, barcode: barcode || null, priceOverride };
         });
         if (variants.length > 100) throw new Error("الحد الأعلى 100 تركيبة للمنتج.");
         const totalStock = variants.reduce((sum, item) => sum + item.stockQuantity, 0);
-        const imageInput = form.querySelector("#product-images-input");
+        const imageInput = form.querySelector('input[type="file"][name="productImages"]');
         const imageDataUrls = Array.isArray(imageInput?._souqPreparedImages) ? imageInput._souqPreparedImages : [];
-        const created = await api("/api/products", { method: "POST", body: { title: values.title, description: values.description, price: values.price, oldPrice: values.oldPrice, stock: variants.length ? totalStock : values.stock, category, categorySlug, categoryName: categoryLabel, imageUrl: values.imageUrl, imageDataUrls, sizes: values.sizes, colors: values.colors, variants, brand: state.user?.storeName || "" } });
-        await loadProducts(); await refreshOrders(true);
+        const created = await api("/api/products", { method: "POST", body: {
+          id:values.id || null,storeId:state.user?.primaryWorkspaceId,title:values.title,nameEn:values.nameEn,
+          description:values.description,descriptionEn:values.descriptionEn,price:values.price,oldPrice:values.oldPrice,
+          stock:variants.length?totalStock:values.stock,category,categorySlug,categoryName:categoryLabel,
+          imageUrl:values.imageUrl,imageDataUrls,sizes:values.sizes,colors:values.colors,variants,
+          brand:values.brand,sku:values.sku,barcode:values.barcode,genderCode:values.genderCode,
+          ageGroupCode:values.ageGroupCode,material:values.material,tags:String(values.tags||"").split(",").map(x=>x.trim()).filter(Boolean),
+          lowStockThreshold:Number(values.lowStockThreshold ?? 3),
+        } });
+        await loadProducts("store");
         const baseMessage = variants.length ? `تم حفظ المنتج و${variants.length} تركيبة مخزون بإجمالي ${totalStock} قطعة.` : "تم حفظ المنتج.";
         const imageMessage = Number(created.uploadedImageCount || 0) ? ` وتم رفع ${Number(created.uploadedImageCount)} صور من الهاتف.` : "";
-        toast(baseMessage + imageMessage);
+        toast((values.id?"تم تحديث المنتج. ":"")+baseMessage + imageMessage);
         await openRoute("seller");
       }
       else if (form.id === "platform-grant-form") {

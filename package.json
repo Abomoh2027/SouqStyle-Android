@@ -5,7 +5,8 @@
   "description": "Standalone local Capacitor Android storefront; cloud-built by GitHub Actions and connected to the existing Supabase Edge Function",
   "scripts": {
     "android:add": "cap add android",
-    "android:sync": "cap sync android"
+    "android:sync": "cap sync android",
+    "validate:kmsvn": "node scripts/validate-kmsvn-contract.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
