@@ -58,7 +58,6 @@ jobs:
           }
           fs.appendFileSync(process.env.GITHUB_ENV, 'KMSVN_API_BASE=' + api[1] + '\n');
           fs.appendFileSync(process.env.GITHUB_ENV, 'KMSVN_PUBLIC_KEY=' + key[1] + '\n');
-          fs.appendFileSync(process.env.GITHUB_ENV, 'KMSVN_API_BASE=' + api[1] + '\n');
           console.log('KMSVN API URL and publishable key detected.');
           console.log('::add-mask::' + key[1]);
           NODE

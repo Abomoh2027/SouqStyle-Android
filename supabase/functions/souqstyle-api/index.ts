@@ -721,7 +721,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
       ? rest("product_images?select=product_id,url,alt,sort_order,is_primary&product_id=in.(" + productIds.join(",") + ")&order=sort_order.asc",token)
       : Promise.resolve([]),
   ]);
-  const storeMap = new Map((stores || []).map((s: any) => [s.id,s]));
+  const storeMap = new Map<string, any>((stores || []).map((s: any) => [String(s.id),s]));
   const categoryMap = new Map((categories || []).map((cat: any) => [cat.id,cat]));
   const variantsByProduct = new Map<string,any[]>();
   for (const variant of (variants || [])) {
@@ -735,7 +735,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
     list.push(image);
     imagesByProduct.set(image.product_id,list);
   }
-  const normalized = products
+  const normalized: any[] = products
     .filter((p: any)=>storeMap.has(p.store_id))
     .map((p: any)=>{
       const store: any = storeMap.get(p.store_id);
@@ -907,7 +907,7 @@ async function productManagementRoute(req: Request, url: URL): Promise<Response>
       gender_code:["male","female","unisex"].includes(String(body.genderCode)) ? String(body.genderCode) : "unisex",
       age_group_code:String(body.ageGroupCode || "").trim() || null,
       material:String(body.material || "").trim() || null,
-      tags:Array.isArray(body.tags) ? body.tags.map(String).map(s=>s.trim()).filter(Boolean).slice(0,30) : [],
+      tags:Array.isArray(body.tags) ? body.tags.map(String).map((s: string)=>s.trim()).filter(Boolean).slice(0,30) : [],
       low_stock_threshold:Number.isInteger(Number(body.lowStockThreshold)) && Number(body.lowStockThreshold)>=0 ? Number(body.lowStockThreshold) : 3,
       is_active:body.isActive !== false,
     };
@@ -1601,11 +1601,11 @@ async function ordersRoute(req: Request, url: URL): Promise<Response> {
     if (address.length<5 || phone.length<8) return fail("أدخل عنوان التوصيل ورقم الهاتف بشكل صحيح.",400);
     const payment = String(body.paymentMethod || "cash_on_delivery");
     const shipping = String(body.shippingMethod || "standard");
-    const [paymentRows,shippingRows] = await Promise.all([
+    const [paymentMethodRows,shippingRows] = await Promise.all([
       rest("ref_payment_methods?select=code&code=eq."+encodeURIComponent(payment)+"&is_active=eq.true&is_deleted=eq.false"),
       rest("ref_shipping_methods?select=code&code=eq."+encodeURIComponent(shipping)+"&is_active=eq.true&is_deleted=eq.false"),
     ]);
-    if (!Array.isArray(paymentRows) || !paymentRows.length) return fail("طريقة الدفع المختارة غير مفعّلة حالياً.",400);
+    if (!Array.isArray(paymentMethodRows) || !paymentMethodRows.length) return fail("طريقة الدفع المختارة غير مفعّلة حالياً.",400);
     if (!Array.isArray(shippingRows) || !shippingRows.length) return fail("طريقة التوصيل المختارة غير مفعّلة حالياً.",400);
     const result = await rest("rpc/create_order_v2",ctx.token,"POST",{
       p_items:items,p_address_id:null,p_address:address,p_phone:phone,
