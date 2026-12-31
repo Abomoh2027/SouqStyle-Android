@@ -222,6 +222,17 @@ async function authRoute(req: Request): Promise<Response> {
   if (req.method !== "POST") return fail("الطريقة غير مدعومة", 405);
   const body = await bodyOf(req);
   const action = String(body.action || "");
+  if (action === "resend") {
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("أدخل بريداً إلكترونياً صحيحاً لإعادة إرسال رسالة التأكيد.",400);
+    try {
+      await authFetch("/resend","POST",{type:"signup",email});
+    } catch (error) {
+      // Keep the response generic to avoid revealing whether an email is registered.
+      console.warn("signup confirmation resend unavailable",(error as any)?.status || "unknown");
+    }
+    return response({ok:true,message:"إذا كان البريد صالحاً ولم يتم تأكيده، فستصلك رسالة تأكيد جديدة."});
+  }
   if (action === "login") {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");

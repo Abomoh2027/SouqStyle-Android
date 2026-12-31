@@ -12,6 +12,7 @@
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
     refreshToken: localStorage.getItem(REFRESH_TOKEN_KEY) || "",
+    pendingVerificationEmail: "",
     user: null,
     language: localStorage.getItem(LANG_KEY) || "ar",
     route: "home",
@@ -181,6 +182,7 @@
   }
 
   function setAuth(payload) {
+    state.pendingVerificationEmail = "";
     state.user = payload?.user || null;
     state.token = payload?.token || state.token;
     state.refreshToken = payload?.refreshToken || state.refreshToken;
@@ -1224,6 +1226,23 @@
     const action = target.dataset.action;
     try {
       if (action === "close-modal") modalRoot.innerHTML = "";
+      else if (action === "resend-confirmation") {
+        const email = String(state.pendingVerificationEmail || "").trim();
+        if (!email) throw new Error("أعد محاولة التسجيل لتحديد البريد المطلوب تأكيده.");
+        const originalText = target.textContent || "إعادة إرسال رسالة التأكيد";
+        target.setAttribute("disabled", "disabled");
+        target.textContent = "جارٍ إرسال الطلب...";
+        try {
+          const result = await api("/api/auth", { method: "POST", body: { action: "resend", email } });
+          target.textContent = "تم طلب إعادة الإرسال";
+          toast(result.message || "إذا كان البريد غير مؤكد، فستصل رسالة جديدة.");
+        } catch (error) {
+          target.textContent = originalText;
+          throw error;
+        } finally {
+          target.removeAttribute("disabled");
+        }
+      }
       else if (action === "toggle-password") {
         const input = document.getElementById(target.dataset.target || "");
         if (input instanceof HTMLInputElement) {
@@ -1645,9 +1664,10 @@
         if (phoneDigits.length < 8 || phoneDigits.length > 15) throw new Error("أدخل رقم هاتف صحيحاً مع مفتاح الدولة.");
         if (password.length < 10 || password.length > 128) throw new Error("اجعل كلمة المرور من 10 إلى 128 حرفاً.");
         if (password !== confirmPassword) throw new Error("كلمتا المرور غير متطابقتين. راجعهما قبل إنشاء الحساب.");
+        state.pendingVerificationEmail = email;
         const data = await api("/api/auth", { method: "POST", body: { action: "signup", name, email, password, phone, role: "customer" } });
         if (data.requiresEmailVerification || !data.token) {
-          modal("تحقق من بريدك الإلكتروني", `<div class="notice">${esc(data.message || "تم إنشاء طلب الحساب. تحقق من البريد الإلكتروني لإكمال التسجيل.")}</div><p>بعد تأكيد البريد، يمكنك تسجيل الدخول. سيبقى الحساب بانتظار موافقة الإدارة عند اشتراط الاعتماد.</p><button class="btn" type="button" data-action="close-modal">حسناً</button>`);
+          modal("تحقق من بريدك الإلكتروني", `<div class="notice">${esc(data.message || "تم إنشاء طلب الحساب. تحقق من البريد الإلكتروني لإكمال التسجيل.")}</div><p>افتح رسالة التأكيد في بريدك، وتحقق من مجلد الرسائل غير المرغوبة عند الحاجة. بعد التأكيد ارجع إلى التطبيق وسجّل الدخول.</p><div class="form-actions"><button class="btn" type="button" data-action="resend-confirmation">إعادة إرسال رسالة التأكيد</button><button class="btn soft" type="button" data-action="close-modal">إغلاق</button></div>`);
           return;
         }
         if (!data.user) throw new Error("تم إنشاء الهوية ولكن لم تكتمل بيانات الحساب. تحقق من بريدك ثم أعد المحاولة.");

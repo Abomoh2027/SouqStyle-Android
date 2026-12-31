@@ -33,6 +33,8 @@ assert.ok(app.includes('api("/api/shipments"') && app.includes('api("/api/team"'
   "Delivery and team management must call their backend endpoints.");
 assert.ok(app.includes('data.action === "signup"') || app.includes('action: "signup"'),
   "The UI must retain the account registration flow.");
+assert.ok(app.includes('data-action="resend-confirmation"') && app.includes('action === "resend-confirmation"'),
+  "The email verification dialog must let users request a new confirmation email.");
 assert.ok(app.includes('id="signup-password" name="password" type="password" minlength="10"')
   && app.includes('id="signup-confirm-password" name="confirmPassword" type="password" minlength="10"'),
   "Signup password fields must match the server's 10-character minimum.");
@@ -45,6 +47,8 @@ assert.ok(api.includes('const BASE = (Deno.env.get("SUPABASE_URL")'), "The API m
 assert.ok(api.includes('"/user", "GET", undefined, token'), "The API must verify caller JWTs with Supabase Auth.");
 assert.ok(api.includes('"/token?grant_type=password"'), "Password login must use Supabase Auth, not a local password hash.");
 assert.ok(api.includes('"/token?grant_type=refresh_token"'), "The API must refresh Supabase Auth sessions.");
+assert.ok(api.includes('if (action === "resend")') && api.includes('authFetch("/resend","POST",{type:"signup",email})'),
+  "The KMSVN Auth API must support privacy-preserving signup confirmation resends.");
 assert.ok(api.includes("profiles?id=eq."), "The API must load the target project's profile row.");
 assert.ok(api.includes('if (path === "/api/auth")') && api.includes('if (path === "/api/profile")'),
   "Auth and profile routes must be registered.");

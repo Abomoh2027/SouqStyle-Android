@@ -171,6 +171,18 @@ jobs:
           fi
           echo "Incomplete signup data rejected before any account creation."
 
+      - name: Verify confirmation resend rejects an invalid email without sending mail
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 20 -o "$RUNNER_TEMP/resend-invalid.json" -w '%{http_code}' -X POST -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Content-Type: application/json" --data '{"action":"resend","email":""}' "$API_BASE/api/auth")"
+          if [[ "$status" != "400" ]]; then
+            echo "Expected invalid confirmation resend to return HTTP 400, got $status"
+            cat "$RUNNER_TEMP/resend-invalid.json"
+            exit 1
+          fi
+          echo "Invalid confirmation resend rejected before calling Supabase Auth."
+
       - name: Verify delivery address API requires an authenticated app session
         shell: bash
         run: |
