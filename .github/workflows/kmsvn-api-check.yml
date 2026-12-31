@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - migration/kmsvn-adoption
+      - main
     paths:
       - 'supabase/functions/souqstyle-api/**'
       - 'supabase/kmsvn-migrations/**'
