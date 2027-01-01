@@ -56,3 +56,30 @@ Deno.test("public health check remains available without an application session"
     throw new Error("Public health route must remain before authenticated application routes");
   }
 });
+
+Deno.test("public checkout options expose active lookup values through GET only", () => {
+  const block = blockBetween(
+    "async function checkoutOptionsRoute",
+    "async function storesRoute",
+  );
+  contains(block, 'if (req.method !== "GET")', "checkoutOptionsRoute");
+  contains(block, "is_active=eq.true", "checkoutOptionsRoute");
+  contains(block, "is_deleted=eq.false", "checkoutOptionsRoute");
+  if (block.includes("req.json()") || block.includes('"POST"')) {
+    throw new Error("checkout options must remain read-only");
+  }
+});
+
+Deno.test("product catalog GET is public but product mutations require a verified user", () => {
+  const block = blockBetween(
+    "async function productManagementRoute",
+    "async function teamRoute",
+  );
+  contains(block, 'if (req.method === "GET") return await productCatalog(req,url);', "productManagementRoute");
+  const userGate = block.indexOf("const ctx = await currentUser(req)");
+  const firstWrite = block.indexOf('if (req.method === "POST")');
+  if (userGate < 0 || firstWrite < 0 || userGate > firstWrite) {
+    throw new Error("Product writes must require currentUser before the mutation branch");
+  }
+  contains(block, 'if (!ctx) return fail("سجّل الدخول أولاً.",401);', "productManagementRoute");
+});
