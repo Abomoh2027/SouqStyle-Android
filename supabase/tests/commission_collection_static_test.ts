@@ -3,7 +3,7 @@ const collectionMigration = await Deno.readTextFile(
   new URL("../kmsvn-migrations/20270101130200_add_auditable_commission_collection_with_fifo_allocations.sql", import.meta.url),
 );
 const reportMigration = await Deno.readTextFile(
-  new URL("../kmsvn-migrations/20270101130240_report_only_delivered_uncollected_commission_balances.sql", import.meta.url),
+  new URL("../kmsvn-migrations/20270101130250_report_only_delivered_uncollected_commission_balances.sql", import.meta.url),
 );
 
 Deno.test("commission collections are auditable, store-scoped and append-only for clients", () => {
