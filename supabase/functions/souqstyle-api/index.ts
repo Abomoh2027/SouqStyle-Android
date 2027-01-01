@@ -129,7 +129,9 @@ async function currentUser(req: Request): Promise<{ auth: any; profile: any; tok
   let authUser: any;
   try { authUser = await authFetch("/user", "GET", undefined, token); }
   catch { return null; }
-  if (!authUser?.id) return null;
+  // Supabase Anonymous Auth users also receive the authenticated Postgres role.
+  // Reject them before any application API route performs profile or RPC work.
+  if (!authUser?.id || authUser.is_anonymous === true) return null;
   const rows = await rest(
     "profiles?id=eq." + encodeURIComponent(authUser.id)
       + "&select=id,full_name,phone,avatar_url,role,is_verified,is_developer,status,is_deleted,email,email_verified,preferred_lang,preferred_theme,gender_code,governorate_code,created_at",
