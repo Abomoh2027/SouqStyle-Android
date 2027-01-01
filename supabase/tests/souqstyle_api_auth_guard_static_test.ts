@@ -97,3 +97,13 @@ Deno.test("public store catalog never selects the private store owner identifier
     throw new Error("Public catalog must not select stores.owner_id");
   }
 });
+
+Deno.test("main category filters include the live database category slugs", () => {
+  const mapStart = apiSource.indexOf("const map: Record<string,string[]>");
+  const mapEnd = apiSource.indexOf("return (map[main]", mapStart);
+  if (mapStart < 0 || mapEnd < 0) throw new Error("Missing product catalog main-category map");
+  const map = apiSource.slice(mapStart, mapEnd);
+  for (const slug of ["men", "women", "kids", "abayas", "sport", "home_furnishing", "home_tools", "watches"]) {
+    contains(map, slug, "main category map");
+  }
+});
