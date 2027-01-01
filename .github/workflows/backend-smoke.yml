@@ -88,11 +88,11 @@ jobs:
           console.log('Catalog DB connection passed. Products:', data.products.length, 'Stores:', data.stores.length);
           NODE
 
-      - name: Verify new furnishings and household catalog filters
+      - name: Verify live category-group catalogue filters
         shell: bash
         run: |
           set -euo pipefail
-          for category in furnishings home; do
+          for category in clothes shoes bags furnishings home; do
             status="$(curl --silent --show-error --max-time 25 \
               -o "$RUNNER_TEMP/catalog-$category.json" -w '%{http_code}' \
               -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
@@ -102,7 +102,18 @@ jobs:
               cat "$RUNNER_TEMP/catalog-$category.json"
               exit 1
             fi
-            node -e 'const fs=require("node:fs"); const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!Array.isArray(data.products)||!Array.isArray(data.stores)){console.error("Invalid category response:",process.argv[2]);process.exit(1)} console.log("Category filter passed:",process.argv[2],"products:",data.products.length)' "$RUNNER_TEMP/catalog-$category.json" "$category"
+            node -e '
+              const fs=require("node:fs");
+              const category=process.argv[2];
+              const data=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+              if(!Array.isArray(data.products)||!Array.isArray(data.stores)){
+                console.error("Invalid category response:",category);process.exit(1)
+              }
+              if(["clothes","shoes","bags"].includes(category)&&data.products.length===0){
+                console.error("Expected existing products in category:",category);process.exit(1)
+              }
+              console.log("Category filter passed:",category,"products:",data.products.length)
+            ' "$RUNNER_TEMP/catalog-$category.json" "$category"
           done
 
       - name: Verify server-side exact subcategory filter
