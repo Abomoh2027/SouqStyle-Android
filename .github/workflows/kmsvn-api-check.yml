@@ -47,7 +47,7 @@ jobs:
         run: deno check supabase/functions/souqstyle-api/index.ts
 
       - name: Run SouqStyle API authentication regression tests
-        run: deno test --allow-read=supabase/functions/souqstyle-api/index.ts supabase/tests/souqstyle_api_auth_guard_static_test.ts
+        run: deno test --allow-read=supabase/functions/souqstyle-api/index.ts supabase/tests/souqstyle_api_auth_guard_static_test.ts supabase/tests/souqstyle_checkout_lifecycle_static_test.ts
 
       - name: Extract KMSVN public client configuration
         shell: bash
