@@ -1063,7 +1063,8 @@ async function adminRoute(req: Request): Promise<Response> {
 
   if (req.method==="GET") {
     if (!canReview && !canViewAccounts) return fail("لا تملك صلاحية الوصول إلى لوحة الإدارة.",403);
-    const [requestRows,userRows,permissionRows,grantRows,storeRows,commissionRows] = await Promise.all([
+    const canReportCommissions = isPlatformAdmin || permissions.has("commissions.report");
+    const [requestRows,userRows,permissionRows,grantRows,storeRows,commissionRows,commissionReportRows,reminderRows,collectionRows,allocationRows] = await Promise.all([
       canReview
         ? rest("account_requests?select=id,full_name,email,phone,role,status,note,created_at,reviewed_by,reviewed_at&order=created_at.desc&limit=200",ctx.token)
         : Promise.resolve([]),
@@ -1079,8 +1080,20 @@ async function adminRoute(req: Request): Promise<Response> {
       isPlatformAdmin
         ? rest("stores?select=id,name,owner_id,is_active,is_deleted,is_verified,delegation_enabled,created_at&is_deleted=eq.false&order=created_at.desc&limit=500",ctx.token)
         : Promise.resolve([]),
-      (isPlatformAdmin || permissions.has("commissions.report"))
-        ? rest("commission_ledger?select=*&limit=1000",ctx.token)
+      canReportCommissions
+        ? rest("commission_ledger?select=*&limit=1000",ctx.token).catch(()=>[])
+        : Promise.resolve([]),
+      canReportCommissions
+        ? rest("rpc/get_commission_collection_report",ctx.token,"POST",{p_store_id:null}).catch(()=>[])
+        : Promise.resolve([]),
+      canReportCommissions
+        ? rest("rpc/get_commission_whatsapp_reminders",ctx.token,"POST",{p_store_id:null}).catch(()=>[])
+        : Promise.resolve([]),
+      canReportCommissions
+        ? rest("commission_collections?select=id,store_id,amount,currency_code,reference_no,notes,received_by,received_at,created_at&order=received_at.desc&limit=200",ctx.token).catch(()=>[])
+        : Promise.resolve([]),
+      canReportCommissions
+        ? rest("commission_collection_allocations?select=id,store_id,collection_id,order_id,amount,created_at&order=created_at.asc&limit=1000",ctx.token).catch(()=>[])
         : Promise.resolve([]),
     ]);
     const users=(userRows||[]).filter((x: any)=>!x.is_deleted).map((u: any)=>({
@@ -1121,13 +1134,36 @@ async function adminRoute(req: Request): Promise<Response> {
       isVerified:!!s.is_verified,delegationEnabled:!!s.delegation_enabled,trialDaysLeft:null,
     }));
     const commissionList=Array.isArray(commissionRows)?commissionRows:[];
+    const commissionReports=(Array.isArray(commissionReportRows)?commissionReportRows:[]).map((r: any)=>({
+      storeId:r.store_id,storeName:r.store_name || "",ownerName:r.owner_name || "",
+      storePhone:r.store_phone || "",whatsappPhone:r.whatsapp_phone || "",
+      ordersCount:Number(r.orders_count || 0),grossSales:Number(r.gross_sales || 0),
+      commissionTotal:Number(r.commission_total || 0),pendingCommission:Number(r.pending_commission || 0),
+      collectedCommission:Number(r.collected_commission || 0),commissionRate:Number(r.commission_rate || 0),
+      trialEndsAt:r.trial_ends_at || null,collectionMessage:r.collection_message || "",
+    }));
+    const commissionHistory=(Array.isArray(collectionRows)?collectionRows:[]).map((c: any)=>({
+      id:c.id,storeId:c.store_id,amount:Number(c.amount || 0),currencyCode:c.currency_code || "YER",
+      referenceNo:c.reference_no || "",notes:c.notes || "",receivedBy:c.received_by || "",
+      receivedAt:c.received_at || c.created_at,
+      allocations:(Array.isArray(allocationRows)?allocationRows:[])
+        .filter((a: any)=>a.collection_id===c.id)
+        .map((a: any)=>({orderId:a.order_id,amount:Number(a.amount || 0)})),
+    }));
+    const commissionReminders=(Array.isArray(reminderRows)?reminderRows:[]).map((r: any)=>({
+      storeId:r.store_id,storeName:r.store_name || "",ownerName:r.owner_name || "",
+      whatsappPhone:r.whatsapp_phone || "",pendingCommission:Number(r.pending_commission || 0),
+      currencyCode:r.currency_code || "YER",message:r.collection_message || "",whatsappUrl:r.whatsapp_url || "",
+    }));
     const commissionTotals={
-      available:false,
-      gross:null,
-      due:null,
+      available:canReportCommissions && Array.isArray(commissionReportRows),
+      gross:commissionReports.reduce((sum: number,r: any)=>sum+r.grossSales,0),
+      due:commissionReports.reduce((sum: number,r: any)=>sum+r.pendingCommission,0),
+      collected:commissionReports.reduce((sum: number,r: any)=>sum+r.collectedCommission,0),
+      commissionTotal:commissionReports.reduce((sum: number,r: any)=>sum+r.commissionTotal,0),
       count:commissionList.length,
-      waivedCount:null,
-      note:"تم تحميل قيود العمولات، لكن يلزم اعتماد مطابقة الحقول المالية قبل احتساب الإجماليات.",
+      waivedCount:commissionList.filter((r: any)=>r.status==="waived").length,
+      note:"الرصيد المستحق محسوب من الطلبات المسلّمة والمدفوعة والمسجلة في دفتر التحصيل، بعد خصم التحصيلات الجزئية والكلية.",
     };
     return response({
       stats:{
@@ -1137,6 +1173,7 @@ async function adminRoute(req: Request): Promise<Response> {
         pendingRequests:requests.filter((r: any)=>r.status==="pending").length,
       },
       users,requests,workspaces,commissionTotals,
+      commissionReports,commissionHistory,commissionReminders,
       catalog:(permissionRows||[]).map((p: any)=>({
         code:p.code,nameAr:p.name_ar,titleAr:p.name_ar,nameEn:p.name_en,
         isActive:p.is_active,
@@ -1152,6 +1189,22 @@ async function adminRoute(req: Request): Promise<Response> {
   }
   if (req.method==="POST") {
     const body=await bodyOf(req);
+    if (body.action==="recordCommissionCollection") {
+      if (!(developer || isPlatformAdmin || permissions.has("commissions.report"))) {
+        return fail("تسجيل تحصيل العمولات متاح للمطور أو المدير المفوض بتقرير العمولات فقط.",403);
+      }
+      const storeId=String(body.storeId || "");
+      const amount=Number(body.amount);
+      const referenceNo=String(body.referenceNo || "").trim().slice(0,120);
+      const notes=String(body.notes || "").trim().slice(0,500);
+      if (!isValidUuid(storeId) || !Number.isFinite(amount) || amount<=0 || Math.round(amount*100)!==amount*100) {
+        return fail("اختر متجراً وأدخل مبلغاً موجباً بدقتين عشريتين كحد أقصى.",400);
+      }
+      const result=await rest("rpc/record_commission_collection",ctx.token,"POST",{
+        p_store_id:storeId,p_amount:amount,p_reference_no:referenceNo || null,p_notes:notes || null,
+      });
+      return response({ok:true,collection:result});
+    }
     if (body.action==="reviewRequest") {
       if (!canReview) return fail("لا تملك صلاحية مراجعة طلبات الحسابات.",403);
       const requestId=String(body.requestId || "");
