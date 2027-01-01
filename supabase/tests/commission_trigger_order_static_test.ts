@@ -1,6 +1,6 @@
 // Static regression check for deterministic commission trigger order.
 const migration = await Deno.readTextFile(
-  new URL("../kmsvn-migrations/20270101125530_run_commission_recalc_before_delivery_ledger.sql", import.meta.url),
+  new URL("../kmsvn-migrations/20270101125838_run_commission_recalc_before_delivery_ledger.sql", import.meta.url),
 );
 Deno.test("commission recalculation trigger sorts before delivery ledger trigger", () => {
   for (const token of [
