@@ -28,7 +28,7 @@ Deno.test("currentUser rejects Anonymous Auth users before profile or RPC access
   contains(block, 'authFetch("/user", "GET", undefined, token)', "currentUser");
   contains(block, "authUser.is_anonymous === true", "currentUser");
   const guard = block.indexOf("authUser.is_anonymous === true");
-  const profileRead = block.indexOf('const rows = await rest("profiles?id=eq.');
+  const profileRead = block.indexOf("const rows = await rest(");
   if (guard < 0 || profileRead < 0 || guard > profileRead) {
     throw new Error("Anonymous Auth guard must run before the profile lookup");
   }
