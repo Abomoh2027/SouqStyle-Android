@@ -64,3 +64,25 @@ The migration manifest lists applied versions only. It is not a full migration S
 - Payment routes support customer proof status, owner-verified private image upload, signed store proof queues (15-minute URLs), proof approval/rejection and recording collected payments. Return routes support customer requests, store review, refund references and a permission-gated platform queue.
 - Every RPC call sets the already-verified app user ID only within a database transaction, allowing the existing security-definer procedures to enforce the same ownership and workspace grants as normal authenticated database calls. The service key is never sent to the client.
 - `tests/payments_returns_routes_security_static_test.ts` adds source regression checks for route registration, session identity, proof image validation and role-specific workflow permissions.
+
+## KMSVN backend — SouqStyle Android
+
+This is a separate Supabase project from the legacy `cceszlvajepbwfqfzphj` backend documented above. Do not point the legacy `supabase/config.toml` project link or its `anqah-api` deployment at KMSVN as part of routine maintenance.
+
+- Project ref: `kmsvnkjethemjvwtafgp`
+- Project URL: `https://kmsvnkjethemjvwtafgp.supabase.co`
+- Region: `ap-northeast-1`
+- Edge Function: `souqstyle-api` — live deployment **version 11 (ACTIVE)** as of 2027-01-01.
+- The function intentionally retains `verify_jwt = false` because its entrypoint includes public health/catalog routes and performs its own Supabase Auth user lookup for protected routes. The verified caller JWT is forwarded to PostgREST and Storage so database RLS remains authoritative.
+- The API now rejects Supabase Anonymous Auth identities (`is_anonymous = true`) in its central `currentUser` guard before profile reads or protected route logic. Do not use editable `user_metadata` fields for roles or permissions; those are read from the database profile and permission tables.
+- The current phase's applied SQL files are recorded under `kmsvn-migrations/`. This folder is a maintained record of selected KMSVN changes, not a complete replayable migration chain or a full backup. The live KMSVN migration list is authoritative for what has actually been applied.
+- The latest recorded migration files from this phase are:
+  - `20270101014103_block_anonymous_auth_users_with_restrictive_rls_v1.sql`
+  - `20270101014217_align_public_variant_visibility_and_storage_anon_acl_v1.sql`
+  - `20270101014420_scope_public_payment_methods_and_subscription_plans_v1.sql`
+  - `20270101014539_split_public_and_authenticated_lookup_reads_v1.sql`
+- `tests/souqstyle_api_auth_guard_static_test.ts` adds source-level regression checks for the anonymous-user guard, database-backed roles, and the public health endpoint. Run it from the repository root with:
+  `deno test supabase/tests/souqstyle_api_auth_guard_static_test.ts`.
+
+The KMSVN security verification for this phase found no critical security issues and no performance warnings. It also verified that anonymous Auth users are rejected by the new restrictive RLS layer, public variants inherit active product/store visibility, and public payment/subscription lookup results include active values only.
+
