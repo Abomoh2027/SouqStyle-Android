@@ -81,8 +81,9 @@ This is a separate Supabase project from the legacy `cceszlvajepbwfqfzphj` backe
   - `20270101014217_align_public_variant_visibility_and_storage_anon_acl_v1.sql`
   - `20270101014420_scope_public_payment_methods_and_subscription_plans_v1.sql`
   - `20270101014539_split_public_and_authenticated_lookup_reads_v1.sql`
+  - `20270101015845_grant_public_store_display_columns_for_catalog_v1.sql`
 - `tests/souqstyle_api_auth_guard_static_test.ts` adds source-level regression checks for the anonymous-user guard, database-backed roles, and the public health endpoint. Run it from the repository root with:
   `deno test supabase/tests/souqstyle_api_auth_guard_static_test.ts`.
 
-The KMSVN security verification for this phase found no critical security issues and no performance warnings. It also verified that anonymous Auth users are rejected by the new restrictive RLS layer, public variants inherit active product/store visibility, and public payment/subscription lookup results include active values only.
+The KMSVN security verification for this phase found no critical security issues and no performance warnings. It also verified that anonymous Auth users are rejected by the new restrictive RLS layer, public variants inherit active product/store visibility, and public payment/subscription lookup results include active values only. The public catalog now reads only the approved store display columns; `name_en` and `slug` are granted at column level to `anon`, while `owner_id` remains inaccessible and table-wide `SELECT` remains ungranted.
 
