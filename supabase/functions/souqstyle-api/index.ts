@@ -724,7 +724,7 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
   const productIds = products.map((p: any) => p.id);
   const [stores,categories,variants,images] = await Promise.all([
     storeIds.length
-      ? rest("stores?select=id,name,name_en,slug,governorate_code,is_active,is_deleted,owner_id&id=in.(" + storeIds.join(",") + ")" + (scope==="store" ? "" : "&is_active=eq.true&is_deleted=eq.false"),token)
+      ? rest("stores?select=id,name,name_en,slug,governorate_code,is_active,is_deleted&id=in.(" + storeIds.join(",") + ")" + (scope==="store" ? "" : "&is_active=eq.true&is_deleted=eq.false"),token)
       : Promise.resolve([]),
     rest("categories?select=id,parent_id,name,slug,sort_order,is_active,is_deleted&is_active=eq.true&is_deleted=eq.false&order=sort_order.asc",token),
     productIds.length
