@@ -8,6 +8,7 @@ on:
     paths:
       - 'supabase/functions/souqstyle-api/**'
       - 'supabase/kmsvn-migrations/**'
+      - 'supabase/tests/**'
       - 'scripts/validate-kmsvn-contract.mjs'
       - 'www/app.js'
       - '.github/workflows/kmsvn-api-check.yml'
