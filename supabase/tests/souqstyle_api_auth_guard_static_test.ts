@@ -83,3 +83,17 @@ Deno.test("product catalog GET is public but product mutations require a verifie
   }
   contains(block, 'if (!ctx) return fail("سجّل الدخول أولاً.",401);', "productManagementRoute");
 });
+
+Deno.test("public store catalog never selects the private store owner identifier", () => {
+  const marker = 'rest("stores?select=';
+  const start = apiSource.indexOf(marker);
+  if (start < 0) throw new Error("Missing public stores lookup in product catalog");
+  const selectClause = apiSource.slice(start + marker.length).split('"')[0].split("&")[0];
+  contains(selectClause, "id", "public stores lookup");
+  contains(selectClause, "name", "public stores lookup");
+  contains(selectClause, "name_en", "public stores lookup");
+  contains(selectClause, "slug", "public stores lookup");
+  if (selectClause.split(",").includes("owner_id")) {
+    throw new Error("Public catalog must not select stores.owner_id");
+  }
+});
