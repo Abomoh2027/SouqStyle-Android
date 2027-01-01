@@ -1632,11 +1632,15 @@ async function ordersRoute(req: Request, url: URL): Promise<Response> {
     await rest("cart_items?user_id=eq." + encodeURIComponent(ctx.auth.id),ctx.token,"DELETE",undefined,"return=minimal");
     const created = Array.isArray(result) ? result : result ? [result] : [];
     const ids=created.map((x: any)=>x.id).filter(Boolean);
-    const paymentRows=ids.length
-      ? await rest("payments?select=id,order_id,payment_method,amount,status,reference_no,proof_url,paid_at&order_id=in.("+ids.join(",")+")&is_deleted=eq.false",ctx.token)
-      : [];
+    const [paymentRows,itemRows]=ids.length
+      ? await Promise.all([
+          rest("payments?select=id,order_id,payment_method,amount,status,reference_no,proof_url,paid_at&order_id=in.("+ids.join(",")+")&is_deleted=eq.false",ctx.token),
+          rest("order_items?select=id,order_id,product_id,variant_id,product_name,unit_price,qty,store_id&order_id=in.("+ids.join(",")+")",ctx.token),
+        ])
+      : [[],[]];
     return response({orders:created.map((x: any)=>orderView(
-      x,[],(paymentRows||[]).find((p: any)=>p.order_id===x.id) || null
+      x,(itemRows||[]).filter((it: any)=>it.order_id===x.id),
+      (paymentRows||[]).find((p: any)=>p.order_id===x.id) || null
     ))},201);
   }
   if (req.method === "PATCH") {
