@@ -1084,7 +1084,7 @@ async function adminRoute(req: Request): Promise<Response> {
         ? rest("commission_ledger?select=*&limit=1000",ctx.token).catch(()=>[])
         : Promise.resolve([]),
       canReportCommissions
-        ? rest("rpc/get_commission_collection_report",ctx.token,"POST",{p_store_id:null}).catch(()=>[])
+        ? rest("rpc/get_commission_collection_report",ctx.token,"POST",{p_store_id:null}).catch(()=>null)
         : Promise.resolve([]),
       canReportCommissions
         ? rest("rpc/get_commission_whatsapp_reminders",ctx.token,"POST",{p_store_id:null}).catch(()=>[])
