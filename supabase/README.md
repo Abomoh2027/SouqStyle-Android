@@ -72,7 +72,7 @@ This is a separate Supabase project from the legacy `cceszlvajepbwfqfzphj` backe
 - Project ref: `kmsvnkjethemjvwtafgp`
 - Project URL: `https://kmsvnkjethemjvwtafgp.supabase.co`
 - Region: `ap-northeast-1`
-- Edge Function: `souqstyle-api` — live deployment **version 11 (ACTIVE)** as of 2027-01-01.
+- Edge Function: `souqstyle-api` — live deployment **version 13 (ACTIVE)** as of 2027-01-01.
 - The function intentionally retains `verify_jwt = false` because its entrypoint includes public health/catalog routes and performs its own Supabase Auth user lookup for protected routes. The verified caller JWT is forwarded to PostgREST and Storage so database RLS remains authoritative.
 - The API now rejects Supabase Anonymous Auth identities (`is_anonymous = true`) in its central `currentUser` guard before profile reads or protected route logic. Do not use editable `user_metadata` fields for roles or permissions; those are read from the database profile and permission tables.
 - The current phase's applied SQL files are recorded under `kmsvn-migrations/`. This folder is a maintained record of selected KMSVN changes, not a complete replayable migration chain or a full backup. The live KMSVN migration list is authoritative for what has actually been applied.
@@ -83,7 +83,7 @@ This is a separate Supabase project from the legacy `cceszlvajepbwfqfzphj` backe
   - `20270101014539_split_public_and_authenticated_lookup_reads_v1.sql`
   - `20270101015845_grant_public_store_display_columns_for_catalog_v1.sql`
 - `tests/souqstyle_api_auth_guard_static_test.ts` adds source-level regression checks for the anonymous-user guard, database-backed roles, and the public health endpoint. Run it from the repository root with:
-  `deno test supabase/tests/souqstyle_api_auth_guard_static_test.ts`.
+  `deno test --allow-read=supabase/functions/souqstyle-api/index.ts supabase/tests/souqstyle_api_auth_guard_static_test.ts`.
 
-The KMSVN security verification for this phase found no critical security issues and no performance warnings. It also verified that anonymous Auth users are rejected by the new restrictive RLS layer, public variants inherit active product/store visibility, and public payment/subscription lookup results include active values only. The public catalog now reads only the approved store display columns; `name_en` and `slug` are granted at column level to `anon`, while `owner_id` remains inaccessible and table-wide `SELECT` remains ungranted.
+The public catalog's main-category aliases also match the active database slugs: clothing includes men/women/kids/abayas/sport, furnishings includes `home_furnishing`, and home tools include `home_tools`. The KMSVN security verification for this phase found no critical security issues and no performance warnings. It also verified that anonymous Auth users are rejected by the new restrictive RLS layer, public variants inherit active product/store visibility, and public payment/subscription lookup results include active values only. The public catalog now reads only the approved store display columns; `name_en` and `slug` are granted at column level to `anon`, while `owner_id` remains inaccessible and table-wide `SELECT` remains ungranted.
 
