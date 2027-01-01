@@ -788,9 +788,13 @@ async function productCatalog(req: Request, url: URL): Promise<Response> {
   if (main && main!=="all") result = result.filter((p: any)=>{
     const value = String(p.category || "").toLowerCase();
     const map: Record<string,string[]> = {
-      clothes:["clothes","clothing","fashion"],shoes:["shoes","footwear"],bags:["bags","handbags"],
-      furnishings:["furnishings","furniture","home_furnishings"],home:["home","home_essentials","household"],
-      cosmetics:["cosmetics","beauty","perfumes"],accessories:["accessories","jewelry"],
+      clothes:["clothes","clothing","fashion","men","women","kids","abayas","sport"],
+      shoes:["shoes","footwear"],
+      bags:["bags","handbags"],
+      furnishings:["furnishings","furniture","home_furnishing","home_furnishings"],
+      home:["home","home_tools","home_essentials","household"],
+      cosmetics:["cosmetics","beauty","perfumes"],
+      accessories:["accessories","jewelry","watches"],
     };
     return (map[main] || [main]).includes(value);
   });
