@@ -12,8 +12,8 @@ function has(token: string, label: string): void {
 Deno.test("all store owner roles use the global platform commission setting", () => {
   has("a.key='platform_commission_pct'", "platform commission setting");
   has("v_rate := least(greatest(coalesce(v_rate,1.00),0),100)", "bounded global commission rate");
-  if (migration.includes("s.commission_rate")) {
-    throw new Error("Post-trial commission must not depend on the stale time-based store.commission_rate value.");
+  if (/s\\.commission_rate/.test(migration)) {
+    throw new Error("Post-trial commission must not read the stale store commission_rate column.");
   }
 });
 
